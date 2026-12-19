@@ -307,11 +307,32 @@ def rauthy_keys() -> str:
     return m.group(1) if m else ""
 
 
-def clean_docker() -> None:
-    names = docker("ps", "-a", "--filter", "name=funcd-dev-addon-", "--format", "{{.Names}}").stdout.split()
+# The add-on containers that other dev sessions own when this run's dev starts: the container engine is shared, so the
+# run cleans only the session whose containers appear after (funcd's funcd/dev-key label).
+OTHERS: set[str] = set()
+
+
+def addon_containers() -> dict[str, str]:
+    """Every funcd dev add-on container on the engine, by id, with its session's funcd/dev-key."""
+    out = docker("ps", "-a", "--filter", "label=funcd/dev-key", "--format", '{{.ID}} {{.Label "funcd/dev-key"}}').stdout
+    return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
+
+
+def own_dev_key() -> str:
+    """This run's dev session key: the funcd/dev-key of the add-on containers that appeared since its dev started, ""
+    when none did or more than one session did."""
+    keys = {key for cid, key in addon_containers().items() if cid not in OTHERS}
+    return keys.pop() if len(keys) == 1 else ""
+
+
+def clean_docker(key: str) -> None:
+    """Removes one dev session's add-on containers and volumes, by its funcd/dev-key label, never another session's."""
+    if not key:
+        return
+    names = docker("ps", "-a", "--filter", f"label=funcd/dev-key={key}", "--format", "{{.Names}}").stdout.split()
     if names:
         docker("rm", "-f", *names)
-    vols = docker("volume", "ls", "--filter", "name=funcd-dev-addon-", "--format", "{{.Name}}").stdout.split()
+    vols = docker("volume", "ls", "--filter", f"label=funcd/dev-key={key}", "--format", "{{.Name}}").stdout.split()
     if vols:
         docker("volume", "rm", *vols)
 
@@ -332,7 +353,7 @@ def dev_folder() -> None:
 
 
 def start_dev() -> subprocess.Popen:
-    clean_docker()
+    OTHERS.update(addon_containers())
     dev_folder()
     log = open(WORK / "logs" / "dev.log", "w")
     dev = subprocess.Popen([str(FUNCDCTL), "dev", "--gport", str(GPORT), "--cport", str(CPORT), "--s3port", str(S3PORT)],
@@ -777,12 +798,13 @@ def main() -> int:
         branding_settings()
         f141_stack()
     finally:
+        key = own_dev_key()
         dev.send_signal(signal.SIGINT)
         try:
             dev.wait(30)
         except subprocess.TimeoutExpired:
             dev.kill()
-        clean_docker()
+        clean_docker(key)
         (WORK / "results.json").write_text(json.dumps({"samples": SAMPLES, "timings": timings, "measures": measures,
                                                        "checks": checks}, indent=2) + "\n")
     failed = [c["name"] for c in checks if not c["pass"]]
