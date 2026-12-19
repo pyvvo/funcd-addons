@@ -89,7 +89,7 @@ spec:
             resync: 10m
             # rauthy/settings/rauthy-client-branding.mjs, which the release workflow publishes as this image.
             function:
-              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:03780e5b40f996fab436ad646540e4f5225b37faca38fdbe56c7772294cb94ad
+              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:bfc4c5ad17b6aafe83b5458435e02a7ef8cb4a181d2de94886d6f94888a0b7b9
             constraints:
               immutable:
                 - spec.config.provider
