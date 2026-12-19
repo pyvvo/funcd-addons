@@ -90,8 +90,7 @@ funcdctl get rauthyclientbrandings -n default
 
 Deleting the branding puts rauthy's default back. A namespace holds one branding per host. The hosts of one
 OIDCProvider share its client, which only the first of their brandings by name sets: the others report `ClientShared`.
-Until [pyvvo/funcd-rauthy#7](https://github.com/pyvvo/funcd-rauthy/issues/7), rauthy's pages show the logo but not the
-theme. An IdentityProvider created before this kind first needs [rights on its API key](docs/settings.md#the-api-key).
+An IdentityProvider created before this kind first needs [rights on its API key](docs/settings.md#the-api-key).
 
 ## Back up and restore
 
