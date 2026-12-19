@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -208,7 +209,8 @@ func TestRandomIsAlphanumericOfItsLength(t *testing.T) {
 	}
 }
 
-// The settings Function's API key is rauthy's bootstrap JSON, base64, named settings.
+// The settings Functions' API key is rauthy's bootstrap JSON, base64, named settings, with the rights of the client
+// branding Function.
 func TestSettingsKeyIsRauthysBootstrapJSON(t *testing.T) {
 	t.Parallel()
 	enc, err := settingsKey()
@@ -229,6 +231,12 @@ func TestSettingsKeyIsRauthysBootstrapJSON(t *testing.T) {
 	if err := json.Unmarshal(raw, &def); err != nil || def.Name != "settings" || len(def.Access) == 0 {
 		t.Fatalf("%s: %v", raw, err)
 	}
+	for _, a := range def.Access {
+		if a.Group == "Clients" && slices.Equal(a.Rights, []string{"read", "update", "delete"}) {
+			return
+		}
+	}
+	t.Fatalf("%s: no Clients group with read, update and delete", raw)
 }
 
 // The plugin page's command reference is the one the plugin's commands generate: `just plugin-docs` writes it.

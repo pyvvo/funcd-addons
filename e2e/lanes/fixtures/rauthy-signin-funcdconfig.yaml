@@ -1,6 +1,7 @@
 # The addon-rauthy-signin lane's daemon config (ADR-0335, ADR-0336): containerd, add-on images from ghcr.io and docker.io
-# (ADR-0332 Decision 6), and an ADR-0171 credential list, so the suite registers the Addons with the admin token. The callbacks
-# stay http on the data plane's port, which rauthy takes on loopback hosts only (ADR-0336 Consequences).
+# (ADR-0332 Decision 6) and the client branding Function's image from the lane's registry (ADR-0358), and an ADR-0171
+# credential list, so the suite registers the Addons with the admin token. The callbacks stay http on the data plane's
+# port, which rauthy takes on loopback hosts only (ADR-0336 Consequences).
 apiVersion: funcd.io/v1alpha1
 kind: FuncdConfig
 server:
@@ -19,6 +20,7 @@ addons:
   registries:
     - ghcr.io
     - docker.io
+    - 127.0.0.1:5444
 runtime:
   mode: containerd
 log:

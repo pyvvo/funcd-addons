@@ -1,0 +1,15 @@
+apiVersion: funcd.io/v1alpha1
+kind: RauthyClientBranding
+metadata:
+  name: app
+  namespace: default
+  resourceGroup: default
+spec:
+  config:
+    provider: login
+    host: app.example.com
+    logo:
+      mediaType: image/svg+xml
+      data: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4NCA4NCI+PHJlY3Qgd2lkdGg9Ijg0IiBoZWlnaHQ9Ijg0IiByeD0iMTYiIGZpbGw9IiMwYjcyODUiLz48L3N2Zz4=
+    theme:
+      color: "#0b7285"

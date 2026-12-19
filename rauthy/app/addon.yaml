@@ -84,3 +84,17 @@ spec:
               rules:
                 - rule: ${{ object.spec.config.lengthMin <= object.spec.config.lengthMax }}
                   message: lengthMin must not exceed lengthMax
+          - kind: RauthyClientBranding
+            target: spec.config.provider
+            resync: 10m
+            # rauthy/settings/rauthy-client-branding.mjs, which the release workflow publishes as this image.
+            function:
+              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:03780e5b40f996fab436ad646540e4f5225b37faca38fdbe56c7772294cb94ad
+            constraints:
+              immutable:
+                - spec.config.provider
+              unique:
+                - spec.config.host
+              rules:
+                - rule: ${{ object.spec.config.logo !== undefined || object.spec.config.theme !== undefined }}
+                  message: a branding sets a logo, a theme or both

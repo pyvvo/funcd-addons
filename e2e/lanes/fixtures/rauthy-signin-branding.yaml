@@ -1,0 +1,17 @@
+# The addon-rauthy-signin lane's branding of localhost, the host whose client funcd registered for sso: an SVG logo
+# whose fill rauthy serves back, and the main color #0b7285, whose light action is 189 85% 28% and dark one 189 85% 64%.
+apiVersion: funcd.io/v1alpha1
+kind: RauthyClientBranding
+metadata:
+  name: app
+  namespace: default
+  resourceGroup: rg1
+spec:
+  config:
+    provider: login
+    host: localhost
+    logo:
+      mediaType: image/svg+xml
+      data: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4NCA4NCI+PHJlY3Qgd2lkdGg9Ijg0IiBoZWlnaHQ9Ijg0IiBmaWxsPSIjMGI3Mjg1Ii8+PC9zdmc+
+    theme:
+      color: "#0b7285"

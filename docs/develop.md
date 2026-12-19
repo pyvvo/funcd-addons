@@ -7,7 +7,7 @@ The repository's layout, and the lanes that run the add-ons on a real funcd.
 | Path | What |
 |---|---|
 | `<addon>/app/` | The add-on's App template: `addon.yaml`, the Addon, and the App that holds an object of its kind. The Addon holds its runtimes, among them the one that runs its kind, with the engine, the schema of its objects' `spec.config` and its settings kinds |
-| `<addon>/settings/` | The code and the contract of its settings kinds' Function, which a release publishes as an image |
+| `<addon>/settings/` | The code and the contract of each settings kind's Function, which a release publishes as an image |
 | `<addon>/reconciler/` | The code and the contract of an engineless kind's Function, which a release publishes as an image |
 | `<addon>/runtime/` | An image that the add-on ships as a runtime, which each release builds and pushes to GHCR |
 | `<addon>/image/` | The image of the add-on's engine, which each release builds and pushes to GHCR |
@@ -33,7 +33,7 @@ and `FUNCD_LANES_ROOT` naming this checkout. funcd runs one lane VM per host, so
 | Lane | What it runs |
 |---|---|
 | `addon-rauthy` | rauthy registered by an admin, its IdentityProvider served at the edge with its private path refused, its password policy kind and its App template |
-| `addon-rauthy-signin` | The edge signs a user in through rauthy: the client funcd registers, the principal headers and a rotation |
+| `addon-rauthy-signin` | The edge signs a user in through rauthy: the client funcd registers, the principal headers, a rotation and the client's branding |
 | `addon-rauthy-restore` | rauthy backed up from its own snapshots and restored in place, and a restore cut by funcd's kill |
 | `addon-infrastack` | InfraStack modules pushed with the plugin; stacks previewed, approved, applied, read through their outputs and destroyed |
 | `addon-frp-bunny` | funcd-functions' frp-bunny App with the fake module: its stack, its Tunnel to a local frps, and the edge |

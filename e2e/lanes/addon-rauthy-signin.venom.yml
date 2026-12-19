@@ -6,7 +6,11 @@
 # the old secret is redeemed with the current one. rauthy's login takes a session, a proof of work and the login post,
 # as its own tests do. Last, a Function calls echo's engine through funcd, on its local API and through the add-on
 # proxy, gets 404 for a path echo's Addon keeps private, and its own dial of the engine's address is refused
-# (ADR-0338).
+# (ADR-0338). And rauthy's settings kind RauthyClientBranding, whose Function funcd creates from the image that the
+# lane's registry serves (ADR-0358): admission refuses a branding with neither a logo nor a theme and a host with a port,
+# the branding of localhost puts its logo and theme on the client funcd registered for sso, whose sign-in page links that
+# theme and loads that logo, and deleting it puts rauthy's default back. The page shows the theme once
+# pyvvo/funcd-rauthy#7 lets it outrank funcd's look, so the suite reads the theme's CSS.
 name: addon-rauthy-signin — the edge signs a user in through rauthy with the client funcd registered (ADR-0335, ADR-0336, containerd lane)
 
 vars:
@@ -22,6 +26,35 @@ vars:
   challenge: usgF0WYeCWucpze1ZxJrhvoBmZ6bowFc-mXMZdb_t04
 
 testcases:
+  - name: the lane's registry serves the client branding Function's image, at the digest that the Addon pins
+    steps:
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} sudo bash -c '
+            set -e
+            systemctl stop lane-registry-kind 2>/dev/null || true
+            systemctl reset-failed lane-registry-kind 2>/dev/null || true
+            d=$(mktemp -d /opt/lane/kind.XXXXXX)
+            funcdctl push /opt/lane/settings/rauthy-client-branding.mjs "oci-layout://$d/layout:rauthy-client-branding"
+            tar -C "$d/layout" -cf "$d/image.tar" .
+            systemd-run --unit lane-registry-kind /mnt/funcd-deps/laneregistry "$d/image.tar" pyvvo/funcd-rauthy-client-branding \
+              127.0.0.1:5444 "$d/registry.crt" "$d/digest"
+            for i in $(seq 60); do [ -s "$d/digest" ] && break; sleep 1; done
+            install -m 0644 "$d/registry.crt" /usr/local/share/ca-certificates/funcd-lane-registry-kind.crt
+            update-ca-certificates >/dev/null
+            curl -sf -o /dev/null https://127.0.0.1:5444/v2/
+            grep -q "ghcr.io/pyvvo/funcd-rauthy-client-branding@$(cat "$d/digest")" /opt/lane/app/addon.yaml && echo PINNED || echo "OTHER $(cat "$d/digest")"
+            sed -i "s#ghcr.io/pyvvo/funcd-rauthy-client-branding@#127.0.0.1:5444/pyvvo/funcd-rauthy-client-branding@#" /opt/lane/app/addon.yaml
+            sed -i "s/      resync: 10m/      resync: 5s/" /opt/lane/app/addon.yaml
+            systemctl stop funcd-demo
+            systemctl reset-failed funcd-demo 2>/dev/null || true
+            systemd-run --unit funcd-demo -p KillMode=mixed -p TimeoutStopSec=45 /usr/local/bin/funcd --config /opt/lane/funcdconfig.yaml
+            curl -s --retry-connrefused --retry 30 --retry-delay 1 -o /dev/null http://127.0.0.1:8080/healthz'
+        info: "image → {{.result.systemout}} {{.result.systemerr}}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring PINNED
+
   - name: rauthy runs, and funcd registers the edge's client at its private path
     steps:
       - type: exec
@@ -358,3 +391,134 @@ testcases:
           - result.systemoutjson.proxy.body ShouldNotContainSubstring "X-Funcd-Addon-Token"
           - result.systemoutjson.private ShouldEqual 404
           - result.systemoutjson.dial ShouldEqual refused
+
+  # pyvvo/funcd-addons#47: the Function that funcd creates from the Addon's image finds funcd's client of sso by its
+  # callback on localhost, and the sign-in page that the edge sends a navigation to names that client.
+  - name: admission refuses a branding with neither a logo nor a theme, and a host with a port
+    steps:
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            sh -c 'sed -e "/    logo:/,/      data:/d" -e "/    theme:/,/      color:/d" /opt/lane/rauthy-signin-branding.yaml | funcdctl apply -f - 2>&1'
+        info: "apply → {{.result.systemout}}"
+        assertions:
+          - result.code ShouldNotEqual 0
+          - result.systemout ShouldContainSubstring "a branding sets a logo, a theme or both"
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            sh -c 'sed "s/    host: localhost/    host: localhost:8081/" /opt/lane/rauthy-signin-branding.yaml | funcdctl apply -f - 2>&1'
+        info: "apply → {{.result.systemout}}"
+        assertions:
+          - result.code ShouldNotEqual 0
+          - result.systemout ShouldContainSubstring "does not fit the RauthyClientBranding schema"
+
+  - name: the branding of localhost puts its logo and theme on funcd's client, which the sign-in page links and loads
+    steps:
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            funcdctl apply -f /opt/lane/rauthy-signin-branding.yaml
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "applied RauthyClientBranding/app"
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} bash -lc '
+            export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
+            funcdctl get rauthyclientbrandings app -n default -o json | python3 -c "import sys,json;s=json.load(sys.stdin)[\"status\"];c=[c for c in s.get(\"conditions\",[]) if c[\"type\"]==\"Ready\"];print(s.get(\"phase\",\"\"),c and c[0].get(\"reason\",\"\"),c and c[0].get(\"message\",\"\"))"'
+        retry: 60
+        delay: 2
+        info: "app → {{.result.systemout}}"
+        assertions:
+          - result.systemout ShouldStartWith Ready
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} bash -lc '
+            export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
+            funcdctl get function login-rauthyclientbranding -n default -o json | python3 -c "import sys,json;print(json.load(sys.stdin)[\"spec\"][\"image\"].split(\"@\")[0])"'
+        assertions:
+          - result.systemout ShouldEqual 127.0.0.1:5444/pyvvo/funcd-rauthy-client-branding
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} bash -lc '
+            export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
+            funcdctl get oidcprovider sso -n default -o json | python3 -c "import sys,json;print(json.load(sys.stdin)[\"status\"][\"clientId\"])"'
+        assertions:
+          - result.systemout ShouldNotBeEmpty
+        vars:
+          clientid:
+            from: result.systemout
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.app}}"
+          Sec-Fetch-Mode: navigate
+        assertions:
+          - result.statuscode ShouldEqual 302
+        vars:
+          authorize:
+            from: result.headers.Location
+            regex: "^http://login\\.localhost:8081(/auth/v1/oidc/authorize\\?.*)$"
+      - type: http
+        method: GET
+        url: "{{.dp}}{{.authorize}}"
+        headers:
+          Host: "{{.idp}}"
+        info: "the sign-in page → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "/auth/v1/theme/{{.clientid}}/"
+        vars:
+          theme:
+            from: result.body
+            regex: "href=\"(/auth/v1/theme/[^\"]+)\""
+      - type: http
+        method: GET
+        url: "{{.dp}}{{.theme}}"
+        headers:
+          Host: "{{.idp}}"
+        info: "the page's theme → {{.result.body}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - 'result.body ShouldContainSubstring "--action:189 85% 28%;"'
+          - 'result.body ShouldContainSubstring "--action:189 85% 64%;"'
+      # Venom keeps no body of an image, so curl reads the logo that the page loads.
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} env CID='{{.clientid}}' bash -lc '
+            url="http://127.0.0.1:8081/auth/v1/clients/$CID/logo"
+            echo "TYPE=$(curl -s -o /dev/null -w "%{content_type}" -H "Host: {{.idp}}" "$url") LOGO=$(curl -s -H "Host: {{.idp}}" "$url" | grep -o 0b7285 | head -1)"'
+        info: "the page's logo → {{.result.systemout}}"
+        assertions:
+          - result.systemout ShouldEqual "TYPE=image/svg+xml LOGO=0b7285"
+
+  - name: deleting the branding puts rauthy's default logo and theme back, and its Function goes
+    steps:
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            funcdctl delete rauthyclientbrandings app -n default
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} bash -lc '
+            export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
+            cid=$(funcdctl get oidcprovider sso -n default -o json | python3 -c "import sys,json;print(json.load(sys.stdin)[\"status\"][\"clientId\"])")
+            echo "THEME=$(curl -s -H "Host: {{.idp}}" "http://127.0.0.1:8081/auth/v1/theme/$cid/1" | grep -c "189 85% 28%") LOGO=$(curl -s -H "Host: {{.idp}}" "http://127.0.0.1:8081/auth/v1/clients/$cid/logo" | grep -c 0b7285)"'
+        retry: 30
+        delay: 2
+        info: "after the deletion → {{.result.systemout}}"
+        assertions:
+          - result.systemout ShouldEqual "THEME=0 LOGO=0"
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            sh -c 'funcdctl get function login-rauthyclientbranding -n default >/dev/null 2>&1 || echo GONE'
+        retry: 30
+        delay: 2
+        assertions:
+          - result.systemout ShouldContainSubstring GONE

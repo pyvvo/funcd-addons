@@ -15,5 +15,7 @@ spec:
   functions:
     - kind: RauthyPasswordPolicy
       ref: rauthy-settings
+    - kind: RauthyClientBranding
+      ref: rauthy-client-branding
   ingress:
     host: login.localhost
