@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/pyvvo/funcd-addons/compare/v0.10.0...v0.11.0) (2026-12-19)
+
+
+### Features
+
+* **rauthy:** run funcd-rauthy 0.2.0, whose sign-in page shows a client's own theme ([#51](https://github.com/pyvvo/funcd-addons/issues/51)) ([1446540](https://github.com/pyvvo/funcd-addons/commit/1446540ba3fe241bc5dab80cf8cb430b277d727f))
+* **rauthy:** the settings kind RauthyClientBranding sets a client's logo and theme ([#48](https://github.com/pyvvo/funcd-addons/issues/48)) ([a91b692](https://github.com/pyvvo/funcd-addons/commit/a91b6923e7ae7a0ce8fada90cf0aa0d5531e14d1))
+
+
+### Bug Fixes
+
+* **e2e:** the suite removes only its own dev session's containers and volumes ([#50](https://github.com/pyvvo/funcd-addons/issues/50)) ([e2f5f2a](https://github.com/pyvvo/funcd-addons/commit/e2f5f2a28a1b4d0fdac2d44f69a3d16c4e6aa9cc))
+
 ## [0.10.0](https://github.com/pyvvo/funcd-addons/compare/v0.9.0...v0.10.0) (2026-11-27)
 
 
