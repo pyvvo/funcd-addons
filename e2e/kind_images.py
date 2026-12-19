@@ -19,6 +19,7 @@ REGISTRY = "ghcr.io/pyvvo"
 # Each kind's Addon, the image's name and the Function's file, beside its contract.
 KINDS = [
     ("rauthy/app/addon.yaml", "funcd-rauthy-settings", "rauthy/settings/rauthy-settings.mjs"),
+    ("rauthy/app/addon.yaml", "funcd-rauthy-client-branding", "rauthy/settings/rauthy-client-branding.mjs"),
     ("infrastack/app/addon.yaml", "funcd-infrastack-reconciler", "infrastack/reconciler/infrastack-reconciler.mjs"),
 ]
 

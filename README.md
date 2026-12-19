@@ -7,7 +7,7 @@ into the namespace's backups.
 
 | Add-on | Kind | What it is |
 |---|---|---|
-| [rauthy](rauthy/) | `IdentityProvider`, and the settings kind `RauthyPasswordPolicy` | An OpenID Connect provider with funcd's look ([pyvvo/funcd-rauthy](https://github.com/pyvvo/funcd-rauthy)), with the funcdctl plugin `funcdctl-rauthy`, as an App template |
+| [rauthy](rauthy/) | `IdentityProvider`, and its settings kinds `RauthyPasswordPolicy` and `RauthyClientBranding` | An OpenID Connect provider with funcd's look ([pyvvo/funcd-rauthy](https://github.com/pyvvo/funcd-rauthy)), its plugin `funcdctl-rauthy` and an App template |
 | [infrastack](infrastack/) | `InfraStack`, which runs no engine | OpenTofu stacks: a Function drives one Job per stack on the add-on's OpenTofu runtime, and a run applies only the plan that a person approved |
 | [tunnel](tunnel/) | `Tunnel` | frpc as an engine that dials frps outside funcd, such as behind a Bunny pull zone, so that a namespace's host gets a public HTTPS name with no inbound port |
 

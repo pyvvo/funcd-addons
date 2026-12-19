@@ -1,0 +1,82 @@
+# The contract of rauthy's client branding Function: funcd's call (funcd ADR-0341 Decision 2), whose config is the schema
+# of the kind RauthyClientBranding (funcd ADR-0358 Decision 3). A logo is at most 64 KiB, 87384 characters in base64.
+runtime: nodejs22
+input:
+  type: object
+  additionalProperties: false
+  properties:
+    kind:
+      type: string
+      enum:
+        - RauthyClientBranding
+    cause:
+      type: string
+    target:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        alias:
+          type: string
+      required:
+        - alias
+    objects:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          name:
+            type: string
+          uid:
+            type: string
+          generation:
+            type: integer
+          config:
+            type: object
+            additionalProperties: false
+            properties:
+              provider:
+                type: string
+              host:
+                type: string
+                pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+              logo:
+                type: object
+                additionalProperties: false
+                properties:
+                  mediaType:
+                    type: string
+                    enum:
+                      - image/svg+xml
+                      - image/png
+                      - image/jpeg
+                  data:
+                    type: string
+                    maxLength: 87384
+                    pattern: ^[A-Za-z0-9+/]+={0,2}$
+                required:
+                  - mediaType
+                  - data
+              theme:
+                type: object
+                additionalProperties: false
+                properties:
+                  color:
+                    type: string
+                    pattern: ^#[0-9a-fA-F]{6}$
+                required:
+                  - color
+            required:
+              - provider
+              - host
+        required:
+          - name
+          - config
+  required:
+    - target
+    - objects
+output: {}

@@ -69,12 +69,29 @@ funcdctl apply -f examples/passwordpolicy.yaml
 funcdctl get rauthypasswordpolicys -n default
 ```
 
-The settings Function, [`settings/rauthy-settings.mjs`](settings/rauthy-settings.mjs), has the kind's schema as its
-contract. A release publishes it as `ghcr.io/pyvvo/funcd-rauthy-settings`, which the Addon pins by digest.
-funcd [creates the Function](https://github.com/pyvvo/funcd/blob/main/docs/adr/0358-an-add-on-kinds-function-comes-from-an-image-and-its-contract-is-the-kinds-schema.md)
-`<identityprovider>-rauthypasswordpolicy` once a policy names the IdentityProvider, and an IdentityProvider may name
-its own Function in `spec.functions`. The Function signs in to rauthy with the API key `settings`, which
-`funcdctl rauthy keys` has rauthy create at its first start, so the IdentityProvider binds that Secret.
+[The settings Functions](docs/settings.md) page describes the Function that applies it and the API key it signs in
+with.
+
+## Brand a client's sign-in page
+
+The settings kind `RauthyClientBranding` sets the logo and the main color that rauthy's sign-in page shows for the
+clients that funcd registered for one host. A branding names the IdentityProvider in `provider` and the host, in lower
+case without a port, in `host`, and sets a `logo`, a `theme` or both:
+
+| `spec.config` | What |
+|---|---|
+| `logo` | `mediaType` (`image/svg+xml`, `image/png` or `image/jpeg`) and `data`, the image in base64, at most 64 KiB. A PNG or a JPEG is at least 84 pixels high |
+| `theme` | `color`, as `#rrggbb`: rauthy's buttons take it, lighter in the dark theme, and the other colors stay funcd's |
+
+```sh
+funcdctl apply -f examples/clientbranding.yaml
+funcdctl get rauthyclientbrandings -n default
+```
+
+Deleting the branding puts rauthy's default back. A namespace holds one branding per host. The hosts of one
+OIDCProvider share its client, which only the first of their brandings by name sets: the others report `ClientShared`.
+Until [pyvvo/funcd-rauthy#7](https://github.com/pyvvo/funcd-rauthy/issues/7), rauthy's pages show the logo but not the
+theme. An IdentityProvider created before this kind first needs [rights on its API key](docs/settings.md#the-api-key).
 
 ## Back up and restore
 
@@ -106,4 +123,17 @@ registered already. The values are `host`, `https`, `keys`, the Secret that `fun
 ```sh
 funcdctl push --template app <registry>/rauthy:0.2.0
 funcdctl app deploy <registry>/rauthy:0.2.0 -f values.yaml --name web-auth
+```
+
+An App brands its sign-in page with an entry of its `addons` section:
+
+```yaml
+addons:
+  - name: ${{ app.name + "-branding" }}
+    kind: RauthyClientBranding
+    config:
+      provider: login
+      host: ${{ values.host }}
+      theme:
+        color: "#0b7285"
 ```
