@@ -1,6 +1,7 @@
-# The objects of the addon-rauthy-signin lane, applied after the Addons: rauthy's Secrets (base64 of test values), the
-# IdentityProvider login served at login.localhost, the OIDCProvider sso whose client funcd registers at rauthy's private
-# path, and the EchoService echo (traefik/whoami) behind an oidc stance on localhost, which answers the headers it gets.
+# The objects of the addon-rauthy-signin lane, applied after the Addons: rauthy's Secrets (base64 of test values), with
+# the API key settings that the client branding Function signs in with, the IdentityProvider login served at
+# login.localhost, the OIDCProvider sso whose client funcd registers at rauthy's private path, and the EchoService echo
+# (traefik/whoami) behind an oidc stance on localhost, which answers the headers it gets.
 apiVersion: funcd.io/v1alpha1
 kind: Secret
 metadata:
@@ -16,6 +17,8 @@ spec:
     ENC_KEY_ACTIVE: azE=
     BOOTSTRAP_ADMIN_EMAIL: YWRtaW5AbG9naW4ubG9jYWxob3N0
     BOOTSTRAP_ADMIN_PASSWORD_PLAIN: bGFuZS1hZG1pbi1wYXNzd29yZC0xMjM0
+    BOOTSTRAP_API_KEY: ZXlKdVlXMWxJam9pYzJWMGRHbHVaM01pTENKaFkyTmxjM01pT2x0N0ltZHliM1Z3SWpvaVUyVmpjbVYwY3lJc0ltRmpZMlZ6YzE5eWFXZG9kSE1pT2xzaWNtVmhaQ0lzSW5Wd1pHRjBaU0pkZlN4N0ltZHliM1Z3SWpvaVZYTmxjbk1pTENKaFkyTmxjM05mY21sbmFIUnpJanBiSW5KbFlXUWlMQ0pqY21WaGRHVWlMQ0oxY0dSaGRHVWlYWDBzZXlKbmNtOTFjQ0k2SWtOc2FXVnVkSE1pTENKaFkyTmxjM05mY21sbmFIUnpJanBiSW5KbFlXUWlMQ0oxY0dSaGRHVWlMQ0prWld4bGRHVWlYWDFkZlE9PQ==
+    BOOTSTRAP_API_KEY_SECRET: TGFuZVNldHRpbmdzS2V5MHJhdXRoeVNpZ25pbjBicmFuZGluZ0Z1bmN0aW9uMHRlc3RWYWx1ZTAwMDAwMDAwMQ==
 ---
 apiVersion: funcd.io/v1alpha1
 kind: Secret

@@ -6,9 +6,9 @@
 
 addon-rauthy:
   description: An admin registers rauthy, an add-on built outside funcd, from its published image pinned by digest, and a developer's IdentityProvider of it turns Ready on real containerd; the edge serves its /auth/v1/ping at its host with the path kept, answers 404 to its private path however it is spelled, and the engine's netns admits only funcd (ADR-0332).
-  # rauthy's App template, with its Addon app/addon.yaml, and its settings Function are rauthy/app and rauthy/settings:
-  # the suite pushes the Function in the VM and funcd's e2e/laneregistry serves it there, at the digest that the Addon
-  # pins. The lane's own IdentityProvider, its test keys, the policies, the template's values and its daemon config are
+  # rauthy's App template, with its Addon app/addon.yaml, and its settings kinds' Functions are rauthy/app and
+  # rauthy/settings: the suite pushes each Function in the VM and funcd's e2e/laneregistry serves each there, at the
+  # digest that the Addon pins. The lane's own IdentityProvider, its test keys, the policies, the template's values and its daemon config are
   # the lane's fixtures.
   dir: rauthy
   stage:
@@ -35,10 +35,13 @@ addon-rauthy:
   venom: e2e/lanes/addon-rauthy.venom.yml
 
 addon-rauthy-signin:
-  description: The edge signs a user in through rauthy, an add-on built outside funcd, on real containerd (ADR-0335, ADR-0336) — funcd registers the edge's client at rauthy's private path, a navigation is sent to rauthy, the app behind the oidc stance gets the principal headers, a rotation stores a new secret that rauthy takes at once, and a code rauthy refused for the old secret is redeemed with the current one.
+  description: The edge signs a user in through rauthy, an add-on built outside funcd, on real containerd (ADR-0335, ADR-0336) — funcd registers the edge's client at rauthy's private path, a navigation is sent to rauthy, the app behind the oidc stance gets the principal headers, a rotation stores a new secret that rauthy takes at once, and a code rauthy refused for the old secret is redeemed with the current one; and a RauthyClientBranding of the app's host puts its logo and theme on that client, which the sign-in page links and loads, until it is deleted (ADR-0358).
+  # rauthy's client branding Function is rauthy/settings's: the suite pushes it in the VM and funcd's e2e/laneregistry
+  # serves it there, at the digest that the Addon pins.
   dir: rauthy
   stage:
     - app
+    - settings
     - from: e2e/lanes/fixtures/rauthy-signin-funcdconfig.yaml
       to: funcdconfig.yaml
     # The caller of ADR-0338's case, from pyvvo/funcd-functions.
@@ -55,6 +58,8 @@ addon-rauthy-signin:
       to: rauthy-signin-objects.yaml
     - from: e2e/lanes/fixtures/rauthy-signin-rotate.yaml
       to: rauthy-signin-rotate.yaml
+    - from: e2e/lanes/fixtures/rauthy-signin-branding.yaml
+      to: rauthy-signin-branding.yaml
   # The admin token registers the Addons; the suite applies everything itself, so the lane has no ready gate.
   tokens:
     admin: rauthy-signin-lane-admin

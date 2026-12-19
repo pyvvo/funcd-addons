@@ -1,12 +1,12 @@
 """The end-to-end run of funcd-addons: each add-on under funcdctl dev, whose add-on engines run on the Docker daemon at
 FUNCD_DEV_DOCKER_HOST. rauthy is registered from rauthy/app/addon.yaml, its Secret written by its plugin, its engine run
 and served at the edge, backed up and restored in place, and it signs a user in at the edge in front of a test add-on
-that echoes the request (traefik/whoami), with a client funcd registers itself; and its password policy, a settings
-kind that the settings Function puts into rauthy through its binding: dev runs it from rauthy/settings, as the Function
-that the IdentityProvider names for itself, and the addon-rauthy lane from its image. And an InfraStack whose module
-funcdctl infra push pushed applies on the Addon's OpenTofu image. funcd is built at e2e/funcd.ref, or from the checkout
-FUNCD_SRC names. Writes work/results.json and exits 1 when a check fails. SAMPLES sets the samples per timing (default
-1)."""
+that echoes the request (traefik/whoami), with a client funcd registers itself; and its password policy and its client
+branding, settings kinds whose Functions put them into rauthy through their binding: dev runs each from rauthy/settings,
+as the Function that the IdentityProvider names for itself, and the addon-rauthy lanes from its image. And an InfraStack
+whose module funcdctl infra push pushed applies on the Addon's OpenTofu image. funcd is built at e2e/funcd.ref, or from
+the checkout FUNCD_SRC names. Writes work/results.json and exits 1 when a check fails. SAMPLES sets the samples per
+timing (default 1)."""
 
 import base64
 import hashlib
@@ -36,6 +36,9 @@ SETTINGS = ROOT / "rauthy" / "settings"
 INFRASTACK = ROOT / "infrastack"
 DEV = WORK / "dev"
 POLICIES = "rauthypasswordpolicys"
+BRANDINGS = "rauthyclientbrandings"
+# The settings kinds' Functions that dev runs from rauthy/settings, each as the Function the IdentityProvider names.
+SETTINGS_FUNCTIONS = ("rauthy-settings", "rauthy-client-branding")
 SAMPLES = int(os.environ.get("SAMPLES", "1"))
 GPORT, CPORT, S3PORT = 18091, 18090, 18092
 DEV_TOKEN, ADMIN_TOKEN = "funcd-dev-token", "funcd-dev-admin-token"
@@ -314,17 +317,18 @@ def clean_docker() -> None:
 
 
 def dev_folder() -> None:
-    """dev's folder: the probe and rauthy's settings Function, which binds the IdentityProvider login as idp and reads
-    the API key that rauthy-keys bootstraps; dev runs each from its local build, found by its name."""
+    """dev's folder: the probe and rauthy's settings Functions, each of which binds the IdentityProvider login as idp and
+    reads the API key that rauthy-keys bootstraps; dev runs each from its local build, found by its name."""
     shutil.rmtree(DEV, ignore_errors=True)
     shutil.copytree(PROBE, DEV)
-    for name in ("rauthy-settings.mjs", "rauthy-settings.contract.yaml"):
-        shutil.copy(SETTINGS / name, DEV / name)
-    (DEV / "rauthy-settings.yaml").write_text(manifest("Function", "rauthy-settings", (
-        "  runtime: nodejs22\n  handler: handle\n  image: oci-layout:///mnt/funcd-deps/registry:rauthy-settings\n"
-        "  ingress:\n    enabled: false\n"
-        "  secrets:\n    - name: rauthy-keys\n      keys:\n        - BOOTSTRAP_API_KEY_SECRET\n"
-        "  bindings:\n    addon:\n      - alias: idp\n        object: login\n    secret:\n      - rauthy-keys\n")))
+    for fn in SETTINGS_FUNCTIONS:
+        for name in (f"{fn}.mjs", f"{fn}.contract.yaml"):
+            shutil.copy(SETTINGS / name, DEV / name)
+        (DEV / f"{fn}.yaml").write_text(manifest("Function", fn, (
+            f"  runtime: nodejs22\n  handler: handle\n  image: oci-layout:///mnt/funcd-deps/registry:{fn}\n"
+            "  ingress:\n    enabled: false\n"
+            "  secrets:\n    - name: rauthy-keys\n      keys:\n        - BOOTSTRAP_API_KEY_SECRET\n"
+            "  bindings:\n    addon:\n      - alias: idp\n        object: login\n    secret:\n      - rauthy-keys\n")))
 
 
 def start_dev() -> subprocess.Popen:
@@ -676,6 +680,55 @@ def f266_settings() -> None:
     check("F266: deleting the policy puts rauthy's default back", rc == 0 and v, f"{out}; after {round(took, 1)} s")
 
 
+# A logo whose color the check finds again in the SVG that rauthy serves after it sanitized it.
+BRANDING_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 84"><rect width="84" height="84" fill="#0b7285"/></svg>'
+
+
+def branding(name: str, host: str, color: str, logo: bool = False) -> Path:
+    spec = f"  config:\n    provider: login\n    host: {host}\n    theme:\n      color: \"{color}\"\n"
+    if logo:
+        spec += f"    logo:\n      mediaType: image/svg+xml\n      data: {b64(BRANDING_LOGO)}\n"
+    return write(f"branding-{name}.yaml", manifest("RauthyClientBranding", name, spec))
+
+
+def client_theme(client_id: str) -> dict:
+    """The theme rauthy holds for a client, with its client_id; rauthy's default names the client rauthy."""
+    st, body = rauthy_api("POST", f"/auth/v1/theme/{urllib.parse.quote(client_id, safe='')}")
+    return body if st == 200 and isinstance(body, dict) else {}
+
+
+def client_logo(client_id: str) -> bytes:
+    """The logo that rauthy's sign-in page shows for a client, through the edge: rauthy's own when it has none."""
+    return edge("GET", IDP, f"/auth/v1/clients/{urllib.parse.quote(client_id, safe='')}/logo")[2]
+
+
+def ready_reason(plural: str, name: str) -> str:
+    return next((c.get("reason", "") for c in status(plural, name).get("conditions", []) if c["type"] == "Ready"), "")
+
+
+def branding_settings() -> None:
+    """rauthy's settings kind RauthyClientBranding on funcd's client of sso, which serves localhost and 127.0.0.1 since
+    f262_keep. Its theme.color #0b7285 is the light action 189 85% 28%."""
+    cid = status("oidcproviders", "sso").get("clientId", "")
+    rc, out = apply(branding("app", "localhost", "#0b7285", logo=True))
+    took = phase(BRANDINGS, "app", "Ready", 120) if rc == 0 else None
+    theme = client_theme(cid)
+    logo = client_logo(cid)
+    check("RauthyClientBranding: its Function puts the logo, a multipart body, and the theme on the client of its host",
+          took is not None and theme.get("client_id") == cid and theme.get("light", {}).get("action") == [189, 85, 28]
+          and b"0b7285" in logo,
+          out if rc else f"{status(BRANDINGS, 'app')}; theme {theme.get('client_id')} {theme.get('light')}; logo {logo[:120]!r}")
+    rc, out = apply(branding("ip", "127.0.0.1", "#e8590c"))
+    v, _ = wait(lambda: ready_reason(BRANDINGS, "ip") == "ClientShared", 60, 0.5)
+    check("RauthyClientBranding: a branding of another host of the same client is ClientShared, and the first keeps it",
+          rc == 0 and v and client_theme(cid).get("light", {}).get("action") == [189, 85, 28], out if rc else status(BRANDINGS, "ip"))
+    ctl("delete", BRANDINGS, "ip", "-n", "default")
+    rc, out = ctl("delete", BRANDINGS, "app", "-n", "default")
+    v, took = wait(lambda: client_theme(cid).get("client_id") == "rauthy" and b"0b7285" not in client_logo(cid), 60, 0.5)
+    check("RauthyClientBranding: deleting the brandings puts rauthy's default logo and theme back", rc == 0 and v,
+          f"{out}; after {round(took, 1)} s")
+
+
 def f141_stack() -> None:
     """An InfraStack under dev: the plugin pushes random-stack as an index of Linux bundles, and its Job's run applies the
     bundle of Docker's platform in the Addon's OpenTofu image, on a Mac too. A folder's dev resolves no tag, so the Job
@@ -721,6 +774,7 @@ def main() -> int:
         rc, out = ctl("rauthy", "urls", "login", "-n", "default")
         check("rauthy plugin: funcdctl rauthy urls prints the issuer", rc == 0 and f"issuer:  http://{IDP}/auth/v1/" in out, out)
         f266_settings()
+        branding_settings()
         f141_stack()
     finally:
         dev.send_signal(signal.SIGINT)
