@@ -3,7 +3,9 @@
 rauthy's settings kinds, `RauthyPasswordPolicy` and `RauthyClientBranding`, run no engine. funcd sends the objects of
 a kind that name an IdentityProvider to the kind's Function, which applies them to rauthy through its binding of the
 IdentityProvider. funcd sends them again at each resync, every 10 minutes, so that a change made at rauthy's own API is
-put back, and sends an empty list once the last object is deleted, which puts rauthy's default back.
+put back, and sends an empty list once the last object is deleted, which puts rauthy's default back. For
+`RauthyClientBranding`, each resync sends every branded client's logo and theme again and resets funcd's other clients,
+which costs little with a few clients.
 
 | Kind | Function | Image |
 |---|---|---|

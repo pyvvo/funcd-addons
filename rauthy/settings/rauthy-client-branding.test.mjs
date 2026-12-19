@@ -60,7 +60,7 @@ const branding = (name, host, config) => ({ name, uid: `${name}-uid`, generation
 const LOGO = { logo: { mediaType: 'image/svg+xml', data: SVG.toString('base64') } };
 const COLOR = { theme: { color: '#6c5ce7' } };
 
-test("funcd's own color gives funcd's look, with each side's button text the one that contrasts more", () => {
+test("funcd's own color gives a theme near funcd's look, with each side's button text the one that contrasts more", () => {
   assert.deepEqual(theme('dyn$app', '#6c5ce7'), {
     client_id: 'dyn$app',
     light: {

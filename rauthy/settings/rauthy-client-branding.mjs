@@ -10,7 +10,8 @@
 const CALLBACK = '/.auth/callback';
 
 // funcd's look, from pyvvo/funcd-rauthy's frontend/src/css/funcd.css, as HSL triples of integers, the form rauthy's API
-// takes. A theme keeps it for every variable but action, accent and btn_text.
+// takes. A theme keeps it for every variable but action, accent and btn_text, which it derives from its color, so funcd's
+// own color gives a theme near funcd's look, not equal to it.
 const FUNCD = {
   light: {
     text: [247, 18, 19],
