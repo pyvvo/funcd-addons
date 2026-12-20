@@ -56,6 +56,8 @@ the registration path, `/auth/v1/clients_dyn`. Its `issuer` is rauthy's, with th
 A Route, a workload's address or a namespace with `auth.mode: oidc` and `auth.provider: <name>` then signs its callers
 in. The code behind it reads who they are from the `X-Funcd-Principal` headers.
 
+A sign-out in one App, on rauthy's account page or by an admin [ends the session in every App](docs/sign-out.md).
+
 ## Set the password policy
 
 The settings kind `RauthyPasswordPolicy` holds the password policy of one IdentityProvider, which its `provider`

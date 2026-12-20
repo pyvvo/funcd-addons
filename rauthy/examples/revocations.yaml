@@ -1,0 +1,33 @@
+# The rauthy add-on's revocations Function (funcd ADR-0377): it keeps the edge's back-channel logouts in a KV store, so
+# a restart of funcd keeps them. Apply it in the OIDCProvider's namespace, then set the OIDCProvider's
+# spec.revocationsFunction to rauthy-revocations.
+apiVersion: funcd.io/v1alpha1
+kind: KVStore
+metadata:
+  name: rauthy-revocations
+  namespace: default
+  resourceGroup: default
+spec:
+  tables:
+    - name: revocations
+      owner:
+        kind: Function
+        name: rauthy-revocations
+---
+apiVersion: funcd.io/v1alpha1
+kind: Function
+metadata:
+  name: rauthy-revocations
+  namespace: default
+  resourceGroup: default
+spec:
+  runtime: nodejs22
+  handler: handle
+  image: ghcr.io/pyvvo/funcd-rauthy-revocations@sha256:34f0c700ce649369b3ec4e84c64c00e43167ea318e3c42f7483d940d1bba63d7
+  kv:
+    - ref: rauthy-revocations
+  bindings:
+    kv:
+      - alias: revocations
+        store: rauthy-revocations
+        table: revocations

@@ -1,0 +1,110 @@
+# The addon-rauthy-backchannel lane's objects: rauthy, whose API key may also end sessions; the OIDCProvider sso, whose
+# revocations Function keeps the sign-outs; the clients of two Apps, notes and tasks; and an echo engine behind each, on
+# localhost and on 127.0.0.1, the two hosts whose http callbacks rauthy takes (ADR-0336 Consequences).
+apiVersion: funcd.io/v1alpha1
+kind: Secret
+metadata:
+  name: rauthy-keys
+  namespace: default
+  resourceGroup: rg1
+spec:
+  type: Opaque
+  data:
+    HQL_SECRET_RAFT: bGFuZS1yYWZ0LXNlY3JldC0wMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==
+    HQL_SECRET_API: bGFuZS1hcGktc2VjcmV0LTAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm
+    ENC_KEYS: azEvQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOD0=
+    ENC_KEY_ACTIVE: azE=
+    BOOTSTRAP_ADMIN_EMAIL: YWRtaW5AbG9naW4ubG9jYWxob3N0
+    BOOTSTRAP_ADMIN_PASSWORD_PLAIN: bGFuZS1hZG1pbi1wYXNzd29yZC0xMjM0
+    BOOTSTRAP_API_KEY: ZXlKdVlXMWxJam9pYzJWMGRHbHVaM01pTENKaFkyTmxjM01pT2x0N0ltZHliM1Z3SWpvaVUyVmpjbVYwY3lJc0ltRmpZMlZ6YzE5eWFXZG9kSE1pT2xzaWNtVmhaQ0lzSW5Wd1pHRjBaU0pkZlN4N0ltZHliM1Z3SWpvaVZYTmxjbk1pTENKaFkyTmxjM05mY21sbmFIUnpJanBiSW5KbFlXUWlMQ0pqY21WaGRHVWlMQ0oxY0dSaGRHVWlYWDBzZXlKbmNtOTFjQ0k2SWtOc2FXVnVkSE1pTENKaFkyTmxjM05mY21sbmFIUnpJanBiSW5KbFlXUWlMQ0oxY0dSaGRHVWlMQ0prWld4bGRHVWlYWDBzZXlKbmNtOTFjQ0k2SWxObGMzTnBiMjV6SWl3aVlXTmpaWE56WDNKcFoyaDBjeUk2V3lKa1pXeGxkR1VpWFgxZGZRPT0=
+    BOOTSTRAP_API_KEY_SECRET: TGFuZVNldHRpbmdzS2V5MHJhdXRoeVNpZ25pbjBicmFuZGluZ0Z1bmN0aW9uMHRlc3RWYWx1ZTAwMDAwMDAwMQ==
+---
+apiVersion: funcd.io/v1alpha1
+kind: Secret
+metadata:
+  name: sso-session
+  namespace: default
+  resourceGroup: rg1
+spec:
+  type: Opaque
+  data:
+    SESSION_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+---
+apiVersion: funcd.io/v1alpha1
+kind: IdentityProvider
+metadata:
+  name: login
+  namespace: default
+  resourceGroup: rg1
+spec:
+  config:
+    publicHost: login.localhost:8081
+    rpId: login.localhost
+    https: false
+  bindings:
+    secret:
+      - rauthy-keys
+  ingress:
+    host: login.localhost
+---
+apiVersion: funcd.io/v1alpha1
+kind: OIDCProvider
+metadata:
+  name: sso
+  namespace: default
+  resourceGroup: rg1
+spec:
+  issuer: http://login.localhost:8081/auth/v1/
+  addon: login
+  client:
+    registration: {}
+  sessionSecret: sso-session
+  revocationsFunction: rauthy-revocations
+---
+apiVersion: funcd.io/v1alpha1
+kind: OIDCClient
+metadata:
+  name: notes
+  namespace: default
+  resourceGroup: rg1
+spec:
+  provider: sso
+  displayName: Notes
+---
+apiVersion: funcd.io/v1alpha1
+kind: OIDCClient
+metadata:
+  name: tasks
+  namespace: default
+  resourceGroup: rg1
+spec:
+  provider: sso
+  displayName: Tasks
+---
+apiVersion: funcd.io/v1alpha1
+kind: EchoService
+metadata:
+  name: notes
+  namespace: default
+  resourceGroup: rg1
+spec:
+  ingress:
+    host: localhost
+    auth:
+      mode: oidc
+      provider: sso
+      client: notes
+---
+apiVersion: funcd.io/v1alpha1
+kind: EchoService
+metadata:
+  name: tasks
+  namespace: default
+  resourceGroup: rg1
+spec:
+  ingress:
+    host: 127.0.0.1
+    auth:
+      mode: oidc
+      provider: sso
+      client: tasks

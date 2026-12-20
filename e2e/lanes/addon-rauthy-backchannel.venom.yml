@@ -1,0 +1,384 @@
+# Venom e2e suite for the addon-rauthy-backchannel containerd lane (funcd ADR-0377), run host-side by
+# `just lane addon-rauthy-backchannel` once funcd runs in the VM, with egress on. The suite serves the revocations
+# Function's image from the lane's registry, registers the rauthy and whoami Addons with the admin token and applies the
+# lane's objects, then proves that funcd registers each App's client at rauthy with the edge's back-channel logout
+# address on the bridge, that a user signs in on both Apps, that rauthy ending the user's sessions sends each client a
+# logout token which signs both sessions out at the edge, and that after funcd restarts the revocations Function brings
+# the sign-outs back. rauthy's login takes a session, a proof of work and the login post, as its own tests do.
+name: addon-rauthy-backchannel — a sign-out at rauthy ends every App's session at the edge (funcd ADR-0377, containerd lane)
+
+vars:
+  dp: http://127.0.0.1:8081
+  devtoken: rauthy-backchannel-lane-developer
+  admintoken: rauthy-backchannel-lane-admin
+  idp: login.localhost:8081
+  notes: localhost:8081
+  tasks: 127.0.0.1:8081
+  email: admin@login.localhost
+  password: lane-admin-password-1234
+  apikey: settings$LaneSettingsKey0rauthySignin0brandingFunction0testValue000000001
+  logouturi: http://10.63.0.1:8081/.auth/backchannel-logout
+
+testcases:
+  - name: the lane's registry serves the revocations Function's image, at the digest that its example pins
+    steps:
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} sudo bash -c '
+            set -e
+            systemctl stop lane-registry-revocations 2>/dev/null || true
+            systemctl reset-failed lane-registry-revocations 2>/dev/null || true
+            d=$(mktemp -d /opt/lane/revocations-image.XXXXXX)
+            funcdctl push /opt/lane/revocations/rauthy-revocations.mjs "oci-layout://$d/layout:rauthy-revocations"
+            tar -C "$d/layout" -cf "$d/image.tar" .
+            systemd-run --unit lane-registry-revocations /mnt/funcd-deps/laneregistry "$d/image.tar" pyvvo/funcd-rauthy-revocations \
+              127.0.0.1:5444 "$d/registry.crt" "$d/digest"
+            for i in $(seq 60); do [ -s "$d/digest" ] && break; sleep 1; done
+            install -m 0644 "$d/registry.crt" /usr/local/share/ca-certificates/funcd-lane-registry-revocations.crt
+            update-ca-certificates >/dev/null
+            curl -sf -o /dev/null https://127.0.0.1:5444/v2/
+            grep -q "ghcr.io/pyvvo/funcd-rauthy-revocations@$(cat "$d/digest")" /opt/lane/examples/revocations.yaml && echo PINNED || echo "OTHER $(cat "$d/digest")"
+            sed -i "s#ghcr.io/pyvvo/funcd-rauthy-revocations@#127.0.0.1:5444/pyvvo/funcd-rauthy-revocations@#" /opt/lane/examples/revocations.yaml
+            systemctl stop funcd-demo
+            systemctl reset-failed funcd-demo 2>/dev/null || true
+            systemd-run --unit funcd-demo -p KillMode=mixed -p TimeoutStopSec=45 /usr/local/bin/funcd --config /opt/lane/funcdconfig.yaml
+            curl -s --retry-connrefused --retry 30 --retry-delay 1 -o /dev/null http://127.0.0.1:8080/healthz'
+        info: "image → {{.result.systemout}} {{.result.systemerr}}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring PINNED
+
+  # One case, since venom keeps a step's variables within its case: the clients' IDs, the user's ID and both
+  # sessions carry from the sign-in to the sign-out and the restart.
+  - name: funcd registers each App's client with the edge's back-channel logout address, a sign-out at rauthy ends both Apps' sessions, and a restart keeps them out
+    steps:
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.admintoken}} \
+            sh -c 'funcdctl apply -f /opt/lane/app/addon.yaml && funcdctl apply -f /opt/lane/rauthy-signin-whoami-addon.yaml'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "applied Addon/rauthy"
+          - result.systemout ShouldContainSubstring "applied Addon/whoami"
+      - type: exec
+        script: |
+          limactl shell {{.vm}} -- sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} \
+            sh -c 'funcdctl apply -f /opt/lane/examples/revocations.yaml && funcdctl apply -f /opt/lane/rauthy-backchannel-objects.yaml'
+        retry: 10
+        delay: 2
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} bash -lc '
+            export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
+            for c in notes tasks; do
+              funcdctl get oidcclient $c -n default -o json | python3 -c "import sys,json;s=json.load(sys.stdin)[\"status\"];c={x[\"type\"]:x for x in s.get(\"conditions\",[])};print(c.get(\"Ready\",{}).get(\"reason\",\"\")+\"=\"+s.get(\"clientId\",\"\"))"
+            done | paste -sd "," -'
+        retry: 60
+        delay: 3
+        info: "clients → {{.result.systemout}}"
+        # Venom splits an assertion at its spaces, so the two clients' reasons are joined with a comma.
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "^ClientReady=[^,]+,ClientReady=[^,]+$"
+        vars:
+          notesid:
+            from: result.systemout
+            regex: "^ClientReady=([^,]+),"
+          tasksid:
+            from: result.systemout
+            regex: ",ClientReady=([^,]+)$"
+      - type: http
+        method: GET
+        url: "{{.dp}}/auth/v1/clients/{{.notesid}}"
+        headers:
+          Host: "{{.idp}}"
+          Authorization: "API-Key {{.apikey}}"
+        retry: 10
+        delay: 2
+        info: "notes's client at rauthy → {{.result.statuscode}} {{.result.bodyjson.backchannel_logout_uri}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.backchannel_logout_uri ShouldEqual {{.logouturi}}
+      - type: http
+        method: GET
+        url: "{{.dp}}/auth/v1/clients/{{.tasksid}}"
+        headers:
+          Host: "{{.idp}}"
+          Authorization: "API-Key {{.apikey}}"
+        info: "tasks's client at rauthy → {{.result.statuscode}} {{.result.bodyjson.backchannel_logout_uri}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.backchannel_logout_uri ShouldEqual {{.logouturi}}
+
+      # A user signs in on both Apps.
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.notes}}"
+          Sec-Fetch-Mode: navigate
+        retry: 20
+        delay: 2
+        info: "notes's navigation → {{.result.statuscode}} {{.result.headers.Location}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Location ShouldContainSubstring http://login.localhost:8081/auth/v1/oidc/authorize?
+        vars:
+          query:
+            from: result.headers.Location
+            regex: "\\?(.*)$"
+          state:
+            from: result.headers.Location
+            regex: "[?&]state=([^&]+)"
+          nonce:
+            from: result.headers.Location
+            regex: "[?&]nonce=([^&]+)"
+          pkce:
+            from: result.headers.Location
+            regex: "[?&]code_challenge=([^&]+)"
+          statecookie:
+            from: result.headers.Set-Cookie
+            regex: "(funcd_auth\\.default\\.sso=[^;]+)"
+      - type: http
+        method: POST
+        url: "{{.dp}}/auth/v1/oidc/session"
+        headers:
+          Host: "{{.idp}}"
+        assertions:
+          - result.statuscode ShouldBeLessThan 300
+        vars:
+          rauthysession:
+            from: result.headers.Set-Cookie
+            regex: "^([^;]+)"
+          csrf:
+            from: result.bodyjson.csrf_token
+      - type: http
+        method: POST
+        url: "{{.dp}}/auth/v1/pow"
+        headers:
+          Host: "{{.idp}}"
+        assertions:
+          - result.statuscode ShouldBeLessThan 300
+        vars:
+          powchallenge:
+            from: result.body
+            regex: "\"?([^\"]+)\"?"
+      - type: exec
+        script: |
+          python3 -c 'import hashlib, itertools, sys
+          c = sys.argv[1]
+          bits = int(c[2:4])
+          print(next(c + str(n) for n in itertools.count() if int.from_bytes(hashlib.sha256((c + str(n)).encode()).digest(), "big") >> (256 - bits) == 0))' '{{.powchallenge}}'
+        assertions:
+          - result.code ShouldEqual 0
+        vars:
+          pow:
+            from: result.systemout
+      - type: http
+        method: POST
+        url: "{{.dp}}/auth/v1/oidc/authorize?{{.query}}"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.idp}}"
+          Cookie: "{{.rauthysession}}"
+          x-csrf-token: "{{.csrf}}"
+          content-type: application/json
+        body: '{"email":"{{.email}}","password":"{{.password}}","pow":"{{.pow}}","client_id":"{{.notesid}}","redirect_uri":"http://localhost:8081/.auth/callback","scopes":["openid","profile","email"],"state":"{{.state}}","nonce":"{{.nonce}}","code_challenge":"{{.pkce}}","code_challenge_method":"S256"}'
+        info: "rauthy's login for notes → {{.result.statuscode}} {{.result.headers.Location}}"
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.headers.Location ShouldStartWith http://localhost:8081/.auth/callback?
+        vars:
+          back:
+            from: result.headers.Location
+            regex: "(/\\.auth/callback\\?.*)$"
+      - type: http
+        method: GET
+        url: "{{.dp}}{{.back}}"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.notes}}"
+          Cookie: "{{.statecookie}}"
+        info: "notes's callback → {{.result.statuscode}} {{.result.body}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Set-Cookie ShouldContainSubstring funcd_session.default.sso=
+        vars:
+          notessession:
+            from: result.headers.Set-Cookie
+            regex: "(funcd_session\\.default\\.sso=[^;]+)"
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        headers:
+          Host: "{{.notes}}"
+          Cookie: "{{.notessession}}"
+        info: "notes → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - 'result.body ShouldContainSubstring "X-Funcd-Principal-Id: "'
+        vars:
+          uid:
+            from: result.body
+            regex: "X-Funcd-Principal-Id: (\\S+)"
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.tasks}}"
+          Sec-Fetch-Mode: navigate
+        info: "tasks's navigation → {{.result.statuscode}} {{.result.headers.Location}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Location ShouldContainSubstring http://login.localhost:8081/auth/v1/oidc/authorize?
+        vars:
+          queryb:
+            from: result.headers.Location
+            regex: "\\?(.*)$"
+          stateb:
+            from: result.headers.Location
+            regex: "[?&]state=([^&]+)"
+          nonceb:
+            from: result.headers.Location
+            regex: "[?&]nonce=([^&]+)"
+          pkceb:
+            from: result.headers.Location
+            regex: "[?&]code_challenge=([^&]+)"
+          statecookieb:
+            from: result.headers.Set-Cookie
+            regex: "(funcd_auth\\.default\\.sso=[^;]+)"
+      - type: http
+        method: POST
+        url: "{{.dp}}/auth/v1/pow"
+        headers:
+          Host: "{{.idp}}"
+        assertions:
+          - result.statuscode ShouldBeLessThan 300
+        vars:
+          powchallengeb:
+            from: result.body
+            regex: "\"?([^\"]+)\"?"
+      - type: exec
+        script: |
+          python3 -c 'import hashlib, itertools, sys
+          c = sys.argv[1]
+          bits = int(c[2:4])
+          print(next(c + str(n) for n in itertools.count() if int.from_bytes(hashlib.sha256((c + str(n)).encode()).digest(), "big") >> (256 - bits) == 0))' '{{.powchallengeb}}'
+        assertions:
+          - result.code ShouldEqual 0
+        vars:
+          powb:
+            from: result.systemout
+      - type: http
+        method: POST
+        url: "{{.dp}}/auth/v1/oidc/authorize?{{.queryb}}"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.idp}}"
+          Cookie: "{{.rauthysession}}"
+          x-csrf-token: "{{.csrf}}"
+          content-type: application/json
+        body: '{"email":"{{.email}}","password":"{{.password}}","pow":"{{.powb}}","client_id":"{{.tasksid}}","redirect_uri":"http://127.0.0.1:8081/.auth/callback","scopes":["openid","profile","email"],"state":"{{.stateb}}","nonce":"{{.nonceb}}","code_challenge":"{{.pkceb}}","code_challenge_method":"S256"}'
+        info: "rauthy's login for tasks → {{.result.statuscode}} {{.result.headers.Location}}"
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.headers.Location ShouldStartWith http://127.0.0.1:8081/.auth/callback?
+        vars:
+          backb:
+            from: result.headers.Location
+            regex: "(/\\.auth/callback\\?.*)$"
+      - type: http
+        method: GET
+        url: "{{.dp}}{{.backb}}"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.tasks}}"
+          Cookie: "{{.statecookieb}}"
+        info: "tasks's callback → {{.result.statuscode}} {{.result.body}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Set-Cookie ShouldContainSubstring funcd_session.default.sso=
+        vars:
+          taskssession:
+            from: result.headers.Set-Cookie
+            regex: "(funcd_session\\.default\\.sso=[^;]+)"
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        headers:
+          Host: "{{.tasks}}"
+          Cookie: "{{.taskssession}}"
+        info: "tasks → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      # rauthy ends the user's sessions, and the edge signs both Apps' sessions out.
+      - type: http
+        method: DELETE
+        url: "{{.dp}}/auth/v1/sessions/{{.uid}}"
+        headers:
+          Host: "{{.idp}}"
+          Authorization: "API-Key {{.apikey}}"
+        info: "rauthy ends the sessions → {{.result.statuscode}} {{.result.body}}"
+        assertions:
+          - result.statuscode ShouldBeLessThan 300
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.notes}}"
+          Cookie: "{{.notessession}}"
+          Sec-Fetch-Mode: navigate
+        retry: 30
+        delay: 2
+        info: "notes after the sign-out → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Location ShouldContainSubstring http://login.localhost:8081/auth/v1/oidc/authorize?
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.tasks}}"
+          Cookie: "{{.taskssession}}"
+          Sec-Fetch-Mode: navigate
+        retry: 30
+        delay: 2
+        info: "tasks after the sign-out → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+
+      # After funcd restarts, the revocations Function brings the sign-outs back.
+      - type: exec
+        script: |
+          limactl shell --workdir / {{.vm}} sudo bash -c '
+            set -e
+            systemctl stop funcd-demo
+            systemctl reset-failed funcd-demo 2>/dev/null || true
+            systemd-run --unit funcd-demo -p KillMode=mixed -p TimeoutStopSec=45 /usr/local/bin/funcd --config /opt/lane/funcdconfig.yaml
+            curl -s --retry-connrefused --retry 30 --retry-delay 1 -o /dev/null http://127.0.0.1:8080/healthz'
+        assertions:
+          - result.code ShouldEqual 0
+      - type: http
+        method: GET
+        url: "{{.dp}}/"
+        no_follow_redirect: true
+        headers:
+          Host: "{{.tasks}}"
+          Cookie: "{{.taskssession}}"
+          Sec-Fetch-Mode: navigate
+        retry: 60
+        # A retry waits only while funcd starts: a 200 serves the revoked session, which the read-back must forbid.
+        retry_if:
+          - result.statuscode ShouldNotEqual 200
+        delay: 2
+        info: "tasks after the restart → {{.result.statuscode}}"
+        assertions:
+          - result.statuscode ShouldEqual 302
+          - result.headers.Location ShouldContainSubstring http://login.localhost:8081/auth/v1/oidc/authorize?

@@ -5,7 +5,7 @@ metadata:
 spec:
   runtimes:
     - name: rauthy
-      image: ghcr.io/pyvvo/funcd-rauthy@sha256:bd6c651dc092a430622c1c47ffe2ef1f457eae798bd61bf9ac52a32eaf858de7
+      image: ghcr.io/pyvvo/funcd-rauthy@sha256:e5cf5fdc8fc106ec4dc10d32801e2d69e455cf34b103e7aaffe2489b08dfb68d
       workloads:
         - Engine
       attributes:
@@ -53,6 +53,9 @@ spec:
           DYN_CLIENT_RATE_LIMIT_REG: 1s
           DYN_CLIENT_CLEANUP: 90d
           DYN_CLIENT_CLEANUP_INACTIVE_THRESHOLD: 90d
+          # funcd's edge takes back-channel logouts on the bridge address in plain http (funcd ADR-0377); https URLs
+          # keep their TLS checks.
+          HTTP_DANGER_UNENCRYPTED: "true"
         secretKeys:
           - HQL_SECRET_RAFT
           - HQL_SECRET_API
