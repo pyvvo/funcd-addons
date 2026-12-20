@@ -72,20 +72,21 @@ testcases:
             export FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}}
             for c in notes tasks; do
               funcdctl get oidcclient $c -n default -o json | python3 -c "import sys,json;s=json.load(sys.stdin)[\"status\"];c={x[\"type\"]:x for x in s.get(\"conditions\",[])};print(c.get(\"Ready\",{}).get(\"reason\",\"\")+\"=\"+s.get(\"clientId\",\"\"))"
-            done | paste -sd " " -'
+            done | paste -sd "," -'
         retry: 60
         delay: 3
         info: "clients → {{.result.systemout}}"
+        # Venom splits an assertion at its spaces, so the two clients' reasons are joined with a comma.
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldMatchRegex "^ClientReady=\\S+ ClientReady=\\S+$"
+          - result.systemout ShouldMatchRegex "^ClientReady=[^,]+,ClientReady=[^,]+$"
         vars:
           notesid:
             from: result.systemout
-            regex: "^ClientReady=(\\S+) "
+            regex: "^ClientReady=([^,]+),"
           tasksid:
             from: result.systemout
-            regex: " ClientReady=(\\S+)$"
+            regex: ",ClientReady=([^,]+)$"
       - type: http
         method: GET
         url: "{{.dp}}/auth/v1/clients/{{.notesid}}"
