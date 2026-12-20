@@ -36,9 +36,11 @@ upstream provider reports `EngineRefused` with rauthy's 403.
 funcd registers its client of an OIDCProvider with one redirect URI per host, `<scheme>://<host>[:<port>]/.auth/callback`.
 At each call, the branding's Function lists rauthy's clients and takes as funcd's each client whose redirect URIs are all
 such callbacks. It puts each branding's logo and theme on funcd's clients that name the branding's host, and removes
-what the branding leaves out. A branding without `host` takes rauthy's own client, whose logo and theme rauthy's own
-pages show. It removes the logo and the theme of each other client of funcd, and of rauthy's own when no branding takes
-it, and it never touches another client that funcd did not register.
+what the branding leaves out. A branding may name an App's `OIDCClient` in `client` instead of a host, which an App's
+template does not know: funcd sends that client's ID with the branding, and the Function brands that client. A branding
+without `host` or `client` takes rauthy's own client, whose logo and theme rauthy's own pages show. It removes the logo
+and the theme of each other client of funcd, and of rauthy's own when no branding takes it, and it never touches
+another client that funcd did not register. `client` needs funcd v0.58.0 or later.
 
 The theme keeps funcd's look and derives rauthy's `action` and `accent` colors from `theme.color`. The light theme takes
 the color as its action and a shade 8 points darker as its accent. The dark theme takes the color 9 and 16 points
@@ -59,7 +61,8 @@ one.
 
 | Reason | What it means |
 |---|---|
-| `ClientNotFound` | No client of funcd names the host yet. funcd registers it with the OIDCProvider of a host that signs users in, and the next resync applies the branding |
+| `ClientNotFound` | No client of funcd names the host, or holds the named OIDCClient's ID, yet. funcd registers it with the OIDCProvider of a host that signs users in, and the next resync applies the branding |
+| `ClientNotReady` | The OIDCClient that `client` names is missing or holds no client ID yet; funcd sends the branding again once it does |
 | `ClientShared` | Another branding, first by name, sets a client that names this host too: one client serves every host of its OIDCProvider. This branding is applied nowhere |
 | `EngineRefused` | rauthy refused a request, such as a PNG under 84 pixels high or an API key without the rights above; the message holds its answer |
 | `EngineUnreachable` | funcd did not pass a request to rauthy, or rauthy did not answer, such as while the namespace is held; the message holds funcd's answer |

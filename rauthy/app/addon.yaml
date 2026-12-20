@@ -89,15 +89,22 @@ spec:
             resync: 10m
             # rauthy/settings/rauthy-client-branding.mjs, which the release workflow publishes as this image.
             function:
-              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:5622c67ac1c75aad38ca84d43e6844897bf5d6a835b065aa754f86973360c372
+              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:f95ac9674316209141f91d4352420f6553ee29fd4a9fb704521e5c25fb26d5ea
             constraints:
               immutable:
                 - spec.config.provider
               unique:
                 - spec.config.host
+                - spec.config.client
               rules:
                 - rule: ${{ object.spec.config.logo !== undefined || object.spec.config.theme !== undefined }}
                   message: a branding sets a logo, a theme or both
+                - rule: ${{ object.spec.config.host === undefined || object.spec.config.client === undefined }}
+                  message: a branding names a host or a client, not both
+            # funcd sends the client ID of the OIDCClient that spec.config.client names (funcd ADR-0341 Decision 2).
+            refs:
+              - field: spec.config.client
+                kind: OIDCClient
           - kind: RauthyUpstreamProvider
             target: spec.config.provider
             resync: 10m
