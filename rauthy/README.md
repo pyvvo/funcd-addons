@@ -75,8 +75,9 @@ with.
 ## Brand a client's sign-in page
 
 The settings kind `RauthyClientBranding` sets the logo and the main color that rauthy's sign-in page shows for the
-clients that funcd registered for one host. A branding names the IdentityProvider in `provider` and the host, in lower
-case without a port, in `host`, and sets a `logo`, a `theme` or both:
+clients that funcd registered for one host: the logo takes the place of funcd's at the top left of the page. A branding
+names the IdentityProvider in `provider` and the host, in lower case without a port, in `host`, and sets a `logo`, a
+`theme` or both:
 
 | `spec.config` | What |
 |---|---|
