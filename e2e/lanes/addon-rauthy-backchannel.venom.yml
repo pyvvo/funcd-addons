@@ -374,6 +374,9 @@ testcases:
           Cookie: "{{.taskssession}}"
           Sec-Fetch-Mode: navigate
         retry: 60
+        # A retry waits only while funcd starts: a 200 serves the revoked session, which the read-back must forbid.
+        retry_if:
+          - result.statuscode ShouldNotEqual 200
         delay: 2
         info: "tasks after the restart → {{.result.statuscode}}"
         assertions:
