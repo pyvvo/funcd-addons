@@ -66,6 +66,27 @@ addon-rauthy-signin:
     developer: rauthy-signin-lane-developer
   venom: e2e/lanes/addon-rauthy-signin.venom.yml
 
+addon-rauthy-backchannel:
+  description: A sign-out at rauthy ends every App's session at the edge (funcd ADR-0377), on real containerd with egress on — funcd registers each App's client with the edge's back-channel logout address on the bridge, a user signs in on two Apps, rauthy ends their sessions and sends each client a logout token, the edge signs both sessions out, and after funcd restarts the revocations Function brings the sign-outs back.
+  # The revocations Function is rauthy/revocations's: the suite pushes it in the VM and funcd's e2e/laneregistry serves
+  # it there, at the digest that its example pins.
+  dir: rauthy
+  stage:
+    - app
+    - revocations
+    - examples
+    - from: e2e/lanes/fixtures/rauthy-backchannel-funcdconfig.yaml
+      to: funcdconfig.yaml
+    - from: e2e/lanes/fixtures/rauthy-signin-whoami-addon.yaml
+      to: rauthy-signin-whoami-addon.yaml
+    - from: e2e/lanes/fixtures/rauthy-backchannel-objects.yaml
+      to: rauthy-backchannel-objects.yaml
+  # The admin token registers the Addons; the suite applies everything itself, so the lane has no ready gate.
+  tokens:
+    admin: rauthy-backchannel-lane-admin
+    developer: rauthy-backchannel-lane-developer
+  venom: e2e/lanes/addon-rauthy-backchannel.venom.yml
+
 addon-rauthy-restore:
   description: rauthy, an add-on built outside funcd, backed up from its own hiqlite snapshots to an S3 server in the VM and restored in place on real containerd (ADR-0333) — a client registered before the Backup is kept and one after it is gone, through two engine starts under the hold; then funcd is killed while rauthy starts with restore.env, and the next start ends the Restore Interrupted, keeps the hold, and runs rauthy without restore.env.
   # rauthy's Addon is rauthy/app/addon.yaml; the lane's IdentityProvider, its backups and its daemon config are the

@@ -21,7 +21,7 @@ var digest = regexp.MustCompile(`@sha256:[a-f0-9]{64}$`)
 var unpublished = regexp.MustCompile(`^ghcr\.io/pyvvo/[a-z0-9-]+@sha256:TODO-[a-z0-9-]+$`)
 
 // The funcd kinds an add-on's examples use beside the kinds the Addons register.
-var funcdKinds = []string{"Addon", "Secret", "Route", "OIDCProvider", "Function", "Namespace", "BackupSchedule", "Backup", "Restore", "Bucket", "Job", "ConfigMap", "EgressPolicy"}
+var funcdKinds = []string{"Addon", "Secret", "Route", "OIDCProvider", "Function", "Namespace", "BackupSchedule", "Backup", "Restore", "Bucket", "Job", "ConfigMap", "EgressPolicy", "KVStore"}
 
 // function is the Function of a kind: an image, by its digest, or one of the namespace (funcd ADR-0358).
 type function struct {

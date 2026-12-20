@@ -22,6 +22,8 @@ KINDS = [
     ("rauthy/app/addon.yaml", "funcd-rauthy-client-branding", "rauthy/settings/rauthy-client-branding.mjs"),
     ("rauthy/app/addon.yaml", "funcd-rauthy-upstream-provider", "rauthy/settings/rauthy-upstream-provider.mjs"),
     ("infrastack/app/addon.yaml", "funcd-infrastack-reconciler", "infrastack/reconciler/infrastack-reconciler.mjs"),
+    # Not a kind's: the revocations Function an OIDCProvider names (funcd ADR-0377), pinned in its example.
+    ("rauthy/examples/revocations.yaml", "funcd-rauthy-revocations", "rauthy/revocations/rauthy-revocations.mjs"),
 ]
 
 
