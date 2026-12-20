@@ -23,7 +23,7 @@ metadata:
 spec:
   runtime: nodejs22
   handler: handle
-  image: ghcr.io/pyvvo/funcd-rauthy-revocations@sha256:bb0bd9b7d7bbf9ead0978a868f8c1a5b24e7a49dacced05fbeb1c61cce82b54e
+  image: ghcr.io/pyvvo/funcd-rauthy-revocations@sha256:34f0c700ce649369b3ec4e84c64c00e43167ea318e3c42f7483d940d1bba63d7
   kv:
     - ref: rauthy-revocations
   bindings:

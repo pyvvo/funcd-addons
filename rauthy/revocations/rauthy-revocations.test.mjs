@@ -36,7 +36,7 @@ const list = (ctx, after = '') => handle(ctx, { type: 'funcd.oidc.revocation.lis
 
 test('a session is kept under its sid until the record expires', async () => {
   const ctx = store();
-  await keep(ctx, { sid: 's1', sub: 'u1', expiresAt: at(3600) });
+  assert.deepEqual(await keep(ctx, { sid: 's1', sub: 'u1', expiresAt: at(3600) }), {}, 'an object, as the contract says');
   const k = ctx.keys.get('sid:s1');
   assert.ok(k.ttl >= 3599 && k.ttl <= 3600, `ttl ${k.ttl}`);
   assert.deepEqual(JSON.parse(k.value), { sid: 's1', sub: 'u1', expiresAt: JSON.parse(k.value).expiresAt });

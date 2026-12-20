@@ -24,8 +24,8 @@ const keep = async (kv, record) => {
   const key = keyOf(record);
   const r = merged(await kv.getJSON(BINDING, key), record);
   const ttl = Math.ceil((Date.parse(r.expiresAt) - Date.now()) / 1000);
-  if (!(ttl >= 1)) return;
-  await kv.put(BINDING, key, JSON.stringify(r), { ttl });
+  if (ttl >= 1) await kv.put(BINDING, key, JSON.stringify(r), { ttl });
+  return {};
 };
 
 const list = async (kv, after) => {
