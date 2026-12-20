@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/pyvvo/funcd-addons/compare/v0.12.3...v0.13.0) (2026-12-20)
+
+
+### Features
+
+* **rauthy:** RauthyUpstreamProvider declares rauthy's upstream providers, such as Google ([#64](https://github.com/pyvvo/funcd-addons/issues/64)) ([65b0ae8](https://github.com/pyvvo/funcd-addons/commit/65b0ae8a5f3e0d1657e11bfc4c399ce99d937590))
+
 ## [0.12.3](https://github.com/pyvvo/funcd-addons/compare/v0.12.2...v0.12.3) (2026-12-20)
 
 
