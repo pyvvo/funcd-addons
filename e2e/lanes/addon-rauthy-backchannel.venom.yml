@@ -48,7 +48,9 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring PINNED
 
-  - name: rauthy runs, and funcd registers each App's client with the edge's back-channel logout address
+  # One case, since venom keeps a step's variables within its case: the clients' IDs, the user's ID and both
+  # sessions carry from the sign-in to the sign-out and the restart.
+  - name: funcd registers each App's client with the edge's back-channel logout address, a sign-out at rauthy ends both Apps' sessions, and a restart keeps them out
     steps:
       - type: exec
         script: |
@@ -110,8 +112,7 @@ testcases:
           - result.statuscode ShouldEqual 200
           - result.bodyjson.backchannel_logout_uri ShouldEqual {{.logouturi}}
 
-  - name: a user signs in on both Apps
-    steps:
+      # A user signs in on both Apps.
       - type: http
         method: GET
         url: "{{.dp}}/"
@@ -315,8 +316,7 @@ testcases:
         assertions:
           - result.statuscode ShouldEqual 200
 
-  - name: rauthy ends the user's sessions, and the edge signs both Apps' sessions out
-    steps:
+      # rauthy ends the user's sessions, and the edge signs both Apps' sessions out.
       - type: http
         method: DELETE
         url: "{{.dp}}/auth/v1/sessions/{{.uid}}"
@@ -354,8 +354,7 @@ testcases:
         assertions:
           - result.statuscode ShouldEqual 302
 
-  - name: after funcd restarts, the revocations Function brings the sign-outs back
-    steps:
+      # After funcd restarts, the revocations Function brings the sign-outs back.
       - type: exec
         script: |
           limactl shell --workdir / {{.vm}} sudo bash -c '
