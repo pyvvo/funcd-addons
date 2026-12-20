@@ -5,7 +5,7 @@ metadata:
 spec:
   runtimes:
     - name: rauthy
-      image: ghcr.io/pyvvo/funcd-rauthy@sha256:45a343e1833f390853e2ebf2c1b6cf93257b38a301bd62e682f40fb1145ce0b6
+      image: ghcr.io/pyvvo/funcd-rauthy@sha256:06b57db4818c6b417e681335e8e57ca83919c63550664d562778f035ddfadc92
       workloads:
         - Engine
       attributes:
@@ -89,7 +89,7 @@ spec:
             resync: 10m
             # rauthy/settings/rauthy-client-branding.mjs, which the release workflow publishes as this image.
             function:
-              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:bfc4c5ad17b6aafe83b5458435e02a7ef8cb4a181d2de94886d6f94888a0b7b9
+              image: ghcr.io/pyvvo/funcd-rauthy-client-branding@sha256:5622c67ac1c75aad38ca84d43e6844897bf5d6a835b065aa754f86973360c372
             constraints:
               immutable:
                 - spec.config.provider
