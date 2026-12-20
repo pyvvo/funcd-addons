@@ -7,7 +7,7 @@ The next page load of every App goes through rauthy again.
 
 ## What it needs
 
-- funcd with ADR-0377, and this add-on's rauthy image, which lets a client that funcd registers name the edge's
+- funcd v0.58.0 or later, and this add-on's rauthy image, which lets a client that funcd registers name the edge's
   `/.auth/backchannel-logout` path; upstream rauthy refuses that address on every dynamically registered client.
 - On containerd, `server.network.egress: true`: rauthy reaches the edge on the workers' bridge only then. Without it,
   and under `funcdctl dev`, funcd registers no logout address, and a session lasts until its ID token expires, 30
