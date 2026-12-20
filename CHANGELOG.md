@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/pyvvo/funcd-addons/compare/v0.12.0...v0.12.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rauthy:** run funcd-rauthy 0.3.1, whose tab icon and title follow the branding ([#56](https://github.com/pyvvo/funcd-addons/issues/56)) ([c428cfb](https://github.com/pyvvo/funcd-addons/commit/c428cfbc1960141648bdd27e0684dc55b03cc118))
+
 ## [0.12.0](https://github.com/pyvvo/funcd-addons/compare/v0.11.1...v0.12.0) (2026-12-20)
 
 
