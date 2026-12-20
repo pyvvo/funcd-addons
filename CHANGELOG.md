@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.3](https://github.com/pyvvo/funcd-addons/compare/v0.12.2...v0.12.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rauthy:** run funcd-rauthy 0.4.1, whose login tab title is in the page's language ([#61](https://github.com/pyvvo/funcd-addons/issues/61)) ([e9b43c9](https://github.com/pyvvo/funcd-addons/commit/e9b43c95d0bb043a2c56520611d2e9608cbd8bdf))
+
 ## [0.12.2](https://github.com/pyvvo/funcd-addons/compare/v0.12.1...v0.12.2) (2026-12-20)
 
 
