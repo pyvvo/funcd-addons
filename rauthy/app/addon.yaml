@@ -53,6 +53,9 @@ spec:
           DYN_CLIENT_RATE_LIMIT_REG: 1s
           DYN_CLIENT_CLEANUP: 90d
           DYN_CLIENT_CLEANUP_INACTIVE_THRESHOLD: 90d
+          # funcd's edge takes back-channel logouts on the bridge address in plain http (funcd ADR-0377); https URLs
+          # keep their TLS checks.
+          HTTP_DANGER_UNENCRYPTED: "true"
         secretKeys:
           - HQL_SECRET_RAFT
           - HQL_SECRET_API
