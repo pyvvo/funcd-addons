@@ -170,11 +170,11 @@ def solve(challenge: str) -> str:
     raise RuntimeError("no proof of work found")
 
 
-def signin(host: str, password: str) -> dict:
-    """Signs in through the edge as a browser would: the redirect, rauthy's login (a session, the proof of work, the
-    login post, as rauthy's own tests do), the callback, and the first call with the session."""
+def signin(host: str, password: str, start: str = "/") -> dict:
+    """Signs in through the edge as a browser would from start: the redirect, rauthy's login (a session, the proof of
+    work, the login post, as rauthy's own tests do), the callback, and the first call with the session."""
     t0 = time.monotonic()
-    st, h, _ = edge("GET", host, "/", NAV)
+    st, h, _ = edge("GET", host, start, NAV)
     if st != 302:
         return {"error": f"want a redirect, got {st}"}
     auth = urllib.parse.urlsplit(h["Location"])
@@ -199,7 +199,7 @@ def signin(host: str, password: str) -> dict:
         return {"error": f"callback: {st} {body[:200]!r}"}
     session = cookie(h, SESSION_COOKIE)
     st, h, body = edge("GET", host, h["Location"], {"Cookie": f"{SESSION_COOKIE}={session}"})
-    return {"status": st, "echo": body.decode(), "session": session, "s": time.monotonic() - t0, "pow_s": pow_s}
+    return {"status": st, "echo": body.decode(), "session": session, "query": q, "s": time.monotonic() - t0, "pow_s": pow_s}
 
 
 def echoed(echo: str, header: str) -> str | None:
@@ -208,6 +208,12 @@ def echoed(echo: str, header: str) -> str | None:
         if k.lower() == header.lower():
             return v.strip()
     return None
+
+
+def id_claims(echo: str) -> dict:
+    """The claims of the ID token that the edge hands the app in X-Funcd-Id-Token."""
+    idt = echoed(echo, "X-Funcd-Id-Token") or ""
+    return json.loads(base64.urlsafe_b64decode(idt.split(".")[1] + "==")) if idt.count(".") == 2 else {}
 
 
 def engine_of(name: str, fmt: str = "{{.Names}}") -> str:
@@ -536,7 +542,7 @@ def f261_signin(password: str) -> None:
     first = ok[0] if ok else runs[0]
     echo = first.get("echo", "")
     idt = echoed(echo, "X-Funcd-Id-Token") or ""
-    claims = json.loads(base64.urlsafe_b64decode(idt.split(".")[1] + "==")) if idt.count(".") == 2 else {}
+    claims = id_claims(echo)
     alg = json.loads(base64.urlsafe_b64decode(idt.split(".")[0] + "==")).get("alg") if idt else None
     principal = json.loads(base64.b64decode(echoed(echo, "X-Funcd-Principal") or "e30="))
     check("F261: a signed-in call reaches the app with the principal headers",
@@ -586,6 +592,19 @@ def f261_signin(password: str) -> None:
         batches[host] = per
     timing("call-open", "one GET to whoami through the edge, no sign-in (the mean of 100 on one connection)", batches[f"plain.localhost:{GPORT}"], 6)
     timing("call-session", "one GET to whoami through the edge with a session cookie (the mean of 100 on one connection)", batches[APP], 6)
+
+
+def f283_fresh_signin(password: str) -> None:
+    """funcd ADR-0378: an App sends the user to /.auth/login with max_age, the edge asks rauthy for a sign-in at most that
+    old, and the session it then opens carries the new sign-in's auth_time."""
+    before = id_claims(signin(APP, password).get("echo", "")).get("auth_time", 0)
+    time.sleep(1.1)  # auth_time counts whole seconds: the fresh sign-in must land in a later one
+    fresh = signin(APP, password, "/.auth/login?return=/&max_age=0")
+    after = id_claims(fresh.get("echo", "")).get("auth_time", 0)
+    check("F283: /.auth/login?max_age=0 asks rauthy for a sign-in, and the new session's auth_time is that sign-in's",
+          fresh.get("query", {}).get("max_age") == "0" and fresh.get("status") == 200 and after > before
+          and abs(time.time() - after) < 60,
+          f"max_age {fresh.get('query', {}).get('max_age')}; {fresh.get('status') or fresh.get('error')}; auth_time {before} then {after}")
 
 
 def f262_keep(data: dict, password: str) -> None:
@@ -791,6 +810,7 @@ def main() -> int:
               "; ".join(line.split("hiqlite::backup")[-1][:120] for line in logs.splitlines() if "Starting database restore" in line)[:300])
         data = f262_register()
         f261_signin(password)
+        f283_fresh_signin(password)
         f262_keep(data, password)
         rc, out = ctl("rauthy", "urls", "login", "-n", "default")
         check("rauthy plugin: funcdctl rauthy urls prints the issuer", rc == 0 and f"issuer:  http://{IDP}/auth/v1/" in out, out)
