@@ -120,7 +120,7 @@ test("every color gives a theme that rauthy's checks take", () => {
   }
 });
 
-test("a branding's logo and theme go on the clients of its host; funcd's other clients are reset, and no other client is touched", async () => {
+test("a branding's logo and theme go on the clients of its host; funcd's other clients and rauthy's own are reset, and no other client is touched", async () => {
   const ctx = rauthy([
     { id: 'dyn$app', redirect_uris: ['http://app.example.com:8081/.auth/callback', 'https://app.example.com/.auth/callback'] },
     { id: 'dyn$old', redirect_uris: ['https://old.example.com/.auth/callback'], logo: { type: 'image/png' }, theme: { client_id: 'dyn$old' } },
@@ -132,7 +132,7 @@ test("a branding's logo and theme go on the clients of its host; funcd's other c
   assert.deepEqual(ctx.logos.get('dyn$app'), { type: 'image/svg+xml', bytes: SVG });
   assert.deepEqual(ctx.themes.get('dyn$app'), theme('dyn$app', '#6c5ce7'));
   assert.ok(!ctx.logos.has('dyn$old') && !ctx.themes.has('dyn$old'));
-  assert.deepEqual(ctx.themes.get('rauthy'), { client_id: 'rauthy' });
+  assert.ok(!ctx.themes.has('rauthy'), 'no branding without a host sets rauthy\'s own client');
   assert.deepEqual(
     ctx.requests.map((r) => `${r.method} ${r.path}`),
     [
@@ -141,6 +141,8 @@ test("a branding's logo and theme go on the clients of its host; funcd's other c
       'PUT /auth/v1/theme/dyn%24app',
       'DELETE /auth/v1/clients/dyn%24old/logo',
       'DELETE /auth/v1/theme/dyn%24old',
+      'DELETE /auth/v1/clients/rauthy/logo',
+      'DELETE /auth/v1/theme/rauthy',
     ],
   );
   assert.ok(ctx.requests.every((r) => r.alias === 'self' && r.auth === AUTH));
@@ -181,7 +183,11 @@ test('a branding whose host no client of funcd serves is not ok, and funcd waits
   assert.deepEqual(await call(ctx, [branding('app', 'app.example.com', COLOR)]), {
     results: [{ name: 'app', ok: false, reason: 'ClientNotFound', message: 'no client that funcd registered serves app.example.com' }],
   });
-  assert.deepEqual(ctx.requests.map((r) => r.method), ['GET']);
+  assert.deepEqual(
+    ctx.requests.map((r) => `${r.method} ${r.path}`),
+    ['GET /auth/v1/clients', 'DELETE /auth/v1/clients/rauthy/logo', 'DELETE /auth/v1/theme/rauthy'],
+    "nothing but the reset of rauthy's own client",
+  );
 });
 
 test("an empty list puts rauthy's default back on every client of funcd, and throws when it cannot", async () => {
@@ -232,4 +238,45 @@ test("a client of funcd that cannot be reset fails the call's brandings, which a
     results: [{ name: 'app', ok: false, reason: 'EngineRefused', message: 'rauthy answered 403 to DELETE /auth/v1/theme/dyn%24old: ' }],
   });
   assert.ok(ctx.logos.has('dyn$app') && ctx.themes.has('dyn$app'));
+});
+
+test("a branding without a host brands rauthy's own client, whose logo and theme rauthy's own pages show", async () => {
+  const ctx = rauthy([
+    { id: 'dyn$app', redirect_uris: ['https://app.example.com/.auth/callback'] },
+    { id: 'rauthy', redirect_uris: ['https://login.example.com/auth/v1/oidc/callback'] },
+  ]);
+  const own = branding('notes-pages', undefined, { ...LOGO, ...COLOR });
+  delete own.config.host;
+  assert.deepEqual(await call(ctx, [branding('notes', 'app.example.com', LOGO), own]), {
+    results: [
+      { name: 'notes', ok: true },
+      { name: 'notes-pages', ok: true },
+    ],
+  });
+  assert.deepEqual(ctx.logos.get('rauthy'), { type: 'image/svg+xml', bytes: SVG });
+  assert.deepEqual(ctx.themes.get('rauthy'), theme('rauthy', '#6c5ce7'));
+  assert.ok(ctx.logos.has('dyn$app') && !ctx.themes.has('dyn$app'));
+});
+
+test('of two brandings without a host, the later one in name order takes no page', async () => {
+  const ctx = rauthy([{ id: 'rauthy', redirect_uris: ['https://login.example.com/auth/v1/oidc/callback'] }]);
+  const [a, b] = ['a', 'b'].map((name) => {
+    const o = branding(name, undefined, name === 'a' ? COLOR : LOGO);
+    delete o.config.host;
+    return o;
+  });
+  const { results } = await call(ctx, [b, a]);
+  assert.deepEqual(results[1], { name: 'a', ok: true });
+  assert.equal(results[0].ok, false);
+  assert.equal(results[0].reason, 'ClientShared');
+  assert.match(results[0].message, /one branding without a host, and a sets them/);
+  assert.ok(ctx.themes.has('rauthy') && !ctx.logos.has('rauthy'), 'a stays as it is');
+});
+
+test("an empty list resets rauthy's own client too", async () => {
+  const ctx = rauthy([
+    { id: 'rauthy', redirect_uris: ['https://login.example.com/auth/v1/oidc/callback'], logo: { type: 'image/png' }, theme: { client_id: 'rauthy' } },
+  ]);
+  assert.deepEqual(await call(ctx, []), { results: [] });
+  assert.ok(!ctx.logos.has('rauthy') && !ctx.themes.has('rauthy'));
 });

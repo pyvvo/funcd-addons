@@ -91,6 +91,11 @@ funcdctl get rauthyclientbrandings -n default
 
 Deleting the branding puts rauthy's default back. A namespace holds one branding per host. The hosts of one
 OIDCProvider share its client, which only the first of their brandings by name sets: the others report `ClientShared`.
+
+A branding without `host` brands the IdentityProvider's own pages, those that rauthy shows for no client: password
+reset, a new password, registration, account and the logout confirmation. One such branding per IdentityProvider takes
+effect, the first by name. Without one, those pages keep funcd's look, as does the sign-in page of a client without a
+branding. rauthy's emails carry no logo of a client, so they keep funcd's.
 An IdentityProvider created before this kind first needs [rights on its API key](docs/settings.md#the-api-key).
 
 ## Back up and restore

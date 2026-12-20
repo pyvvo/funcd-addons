@@ -72,7 +72,6 @@ input:
                   - color
             required:
               - provider
-              - host
         required:
           - name
           - config

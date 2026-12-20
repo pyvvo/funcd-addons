@@ -33,8 +33,9 @@ under API Keys. Until then, each branding reports `EngineRefused` with rauthy's 
 funcd registers its client of an OIDCProvider with one redirect URI per host, `<scheme>://<host>[:<port>]/.auth/callback`.
 At each call, the branding's Function lists rauthy's clients and takes as funcd's each client whose redirect URIs are all
 such callbacks. It puts each branding's logo and theme on funcd's clients that name the branding's host, and removes
-what the branding leaves out. It removes the logo and the theme of each other client of funcd, and it never touches a
-client that funcd did not register, such as rauthy's own.
+what the branding leaves out. A branding without `host` takes rauthy's own client, whose logo and theme rauthy's own
+pages show. It removes the logo and the theme of each other client of funcd, and of rauthy's own when no branding takes
+it, and it never touches another client that funcd did not register.
 
 The theme keeps funcd's look and derives rauthy's `action` and `accent` colors from `theme.color`. The light theme takes
 the color as its action and a shade 8 points darker as its accent. The dark theme takes the color 9 and 16 points

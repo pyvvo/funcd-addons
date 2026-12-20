@@ -3,11 +3,14 @@
 // the IdentityProvider (funcd ADR-0338), it puts each branding's logo and theme on the clients that serve the branding's
 // host, and removes the logo and the theme of every other client that funcd registered, so that rauthy's default comes
 // back. funcd registers a client with one redirect URI per host, <scheme>://<host>[:<port>]/.auth/callback (funcd
-// ADR-0335 Decision 9): a client whose redirect URIs are all such callbacks is funcd's, and no other client is touched.
-// It keeps no state: each call applies the whole list. It signs in with the API key settings, which needs the rights
-// read, update and delete of the group Clients.
+// ADR-0335 Decision 9): a client whose redirect URIs are all such callbacks is funcd's. A branding without a host brands
+// rauthy's own client, whose logo and theme rauthy's own pages show (password reset, a new password, registration,
+// account, the logout confirmation); without one, that client is reset too, and no other client is touched. It keeps no
+// state: each call applies the whole list. It signs in with the API key settings, which needs the rights read, update and
+// delete of the group Clients.
 
 const CALLBACK = '/.auth/callback';
+const RAUTHY = 'rauthy';
 
 // funcd's look, from pyvvo/funcd-rauthy's frontend/src/css/funcd.css, as HSL triples of integers, the form rauthy's API
 // takes. A theme keeps it for every variable but action, accent and btn_text, which it derives from its color, so funcd's
@@ -171,16 +174,23 @@ export const handle = async (ctx, event) => {
   if (!Array.isArray(clients)) return answer({ reason: 'EngineRefused', message: "rauthy's client list is no JSON array" });
   const ours = clients.filter(registeredByFuncd);
 
-  // Each object takes the clients that serve its host, in name order; one that would share a client takes none.
+  // Each object takes the clients that serve its host, in name order, and one without a host takes rauthy's own; one
+  // that would share a client takes none.
   const holder = new Map();
   const taken = new Map();
   const failed = new Map();
   for (const o of [...objects].sort(byName)) {
     const host = o.config.host;
-    const mine = ours.filter((c) => c.redirect_uris.some((uri) => callbackHost(uri) === host));
+    const mine =
+      host === undefined ? [{ id: RAUTHY }] : ours.filter((c) => c.redirect_uris.some((uri) => callbackHost(uri) === host));
     const shared = mine.find((c) => holder.has(c.id));
     if (mine.length === 0) {
       failed.set(o.name, { reason: 'ClientNotFound', message: `no client that funcd registered serves ${host}` });
+    } else if (shared && host === undefined) {
+      failed.set(o.name, {
+        reason: 'ClientShared',
+        message: `rauthy's own pages take one branding without a host, and ${holder.get(RAUTHY).name} sets them`,
+      });
     } else if (shared) {
       const first = holder.get(shared.id);
       failed.set(o.name, {
@@ -203,7 +213,7 @@ export const handle = async (ctx, event) => {
     }
   }
   let reset = null;
-  for (const c of ours.filter((c) => !holder.has(c.id))) {
+  for (const c of [...ours, { id: RAUTHY }].filter((c) => !holder.has(c.id))) {
     const why = await brand(rauthy, c.id);
     reset ??= why;
   }
