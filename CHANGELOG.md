@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/pyvvo/funcd-addons/compare/v0.11.0...v0.11.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rauthy:** run funcd-rauthy 0.2.1, whose sign-in page shows a client's own logo ([#52](https://github.com/pyvvo/funcd-addons/issues/52)) ([cd78564](https://github.com/pyvvo/funcd-addons/commit/cd7856491914b1bfbb01d90a96b20e0ec53d5cf3))
+
 ## [0.11.0](https://github.com/pyvvo/funcd-addons/compare/v0.10.0...v0.11.0) (2026-12-19)
 
 
