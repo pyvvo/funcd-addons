@@ -20,6 +20,7 @@ REGISTRY = "ghcr.io/pyvvo"
 KINDS = [
     ("rauthy/app/addon.yaml", "funcd-rauthy-settings", "rauthy/settings/rauthy-settings.mjs"),
     ("rauthy/app/addon.yaml", "funcd-rauthy-client-branding", "rauthy/settings/rauthy-client-branding.mjs"),
+    ("rauthy/app/addon.yaml", "funcd-rauthy-upstream-provider", "rauthy/settings/rauthy-upstream-provider.mjs"),
     ("infrastack/app/addon.yaml", "funcd-infrastack-reconciler", "infrastack/reconciler/infrastack-reconciler.mjs"),
 ]
 

@@ -99,6 +99,13 @@ or a JPEG, since mail clients do not show SVG. One such branding per IdentityPro
 Without one, those pages and the emails keep funcd's look, as does the sign-in page of a client without a branding.
 An IdentityProvider created before this kind first needs [rights on its API key](docs/settings.md#the-api-key).
 
+## Sign in with Google
+
+The settings kind `RauthyUpstreamProvider` declares an upstream provider of rauthy, such as Google or any OpenID
+Connect provider, whose button rauthy's sign-in page shows ([example](examples/upstream-provider.yaml)). The client
+secret stays in a Secret that the IdentityProvider binds, named by `clientSecretKey`. Once one names an
+IdentityProvider, its providers are exactly the declared ones: [the settings Functions](docs/settings.md) page says how.
+
 ## Back up and restore
 
 rauthy writes a copy of its data every 15 minutes, and a BackupSchedule with `scope.addons` copies

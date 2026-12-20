@@ -1,0 +1,16 @@
+# Sign in with Google on the IdentityProvider login (RauthyUpstreamProvider). The client secret is the key
+# GOOGLE_CLIENT_SECRET of a Secret that login binds, such as the one funcdctl rauthy keys writes.
+apiVersion: funcd.io/v1alpha1
+kind: RauthyUpstreamProvider
+metadata:
+  name: google
+  namespace: default
+  resourceGroup: default
+spec:
+  config:
+    provider: login
+    type: google
+    name: Google
+    clientId: 1234567890-abc.apps.googleusercontent.com
+    clientSecretKey: GOOGLE_CLIENT_SECRET
+    autoOnboarding: true

@@ -109,8 +109,9 @@ func argon2id(password string) (string, error) {
 }
 
 // settingsKey is the API key rauthy creates at its first start, as BOOTSTRAP_API_KEY holds it: base64 of its JSON
-// definition. The settings Functions put a password policy and the clients' logos and themes with it: Secrets and Users
-// are the groups experiment 0026 ran with, and Clients is what the branding Function reads, puts and deletes.
+// definition. The settings Functions put a password policy, the clients' logos and themes, and the upstream providers
+// with it: Secrets and Users are the groups experiment 0026 ran with, Clients is what the branding Function reads, puts
+// and deletes, and AuthProviders what the upstream provider Function reads, creates, updates and deletes.
 func settingsKey() (string, error) {
 	type access struct {
 		Group  string   `json:"group"`
@@ -123,6 +124,7 @@ func settingsKey() (string, error) {
 		{"Secrets", []string{"read", "update"}},
 		{"Users", []string{"read", "create", "update"}},
 		{"Clients", []string{"read", "update", "delete"}},
+		{"AuthProviders", []string{"read", "create", "update", "delete"}},
 	}})
 	if err != nil {
 		return "", err
