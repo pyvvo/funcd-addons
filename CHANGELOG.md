@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/pyvvo/funcd-addons/compare/v0.13.0...v0.14.0) (2026-12-20)
+
+
+### Features
+
+* **rauthy:** a branding names an App's OIDCClient, whose client ID funcd sends ([#67](https://github.com/pyvvo/funcd-addons/issues/67)) ([4bd1e71](https://github.com/pyvvo/funcd-addons/commit/4bd1e71b443420bc59f25c1d5a27a49be68b0e4d))
+* **rauthy:** keep back-channel logouts across restarts, and test them with two Apps ([#66](https://github.com/pyvvo/funcd-addons/issues/66)) ([1bb7ae1](https://github.com/pyvvo/funcd-addons/commit/1bb7ae19b53eb770d37736c970b5872c0b70934c))
+
 ## [0.13.0](https://github.com/pyvvo/funcd-addons/compare/v0.12.3...v0.13.0) (2026-12-20)
 
 
