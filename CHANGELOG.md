@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/pyvvo/funcd-addons/compare/v0.11.1...v0.12.0) (2026-12-20)
+
+
+### Features
+
+* **rauthy:** a branding without host brands the IdentityProvider's own pages ([#54](https://github.com/pyvvo/funcd-addons/issues/54)) ([3d5c06f](https://github.com/pyvvo/funcd-addons/commit/3d5c06f14d8eb8c2df37acd5287fdc7f043ff102))
+
 ## [0.11.1](https://github.com/pyvvo/funcd-addons/compare/v0.11.0...v0.11.1) (2026-12-20)
 
 
