@@ -5,7 +5,7 @@ metadata:
 spec:
   runtimes:
     - name: rauthy
-      image: ghcr.io/pyvvo/funcd-rauthy@sha256:099e4aae5adc81d5fb41387c908a84b3e143f1dc205cda20383238a98cf7cb48
+      image: ghcr.io/pyvvo/funcd-rauthy@sha256:bd6c651dc092a430622c1c47ffe2ef1f457eae798bd61bf9ac52a32eaf858de7
       workloads:
         - Engine
       attributes:
