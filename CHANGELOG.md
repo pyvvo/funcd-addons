@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/pyvvo/funcd-addons/compare/v0.12.1...v0.12.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rauthy:** run funcd-rauthy 0.4.0, whose emails show the namespace's logo ([#58](https://github.com/pyvvo/funcd-addons/issues/58)) ([e025b28](https://github.com/pyvvo/funcd-addons/commit/e025b28a1f93942435b7c0bd1bcbac03772a8d5a))
+
 ## [0.12.1](https://github.com/pyvvo/funcd-addons/compare/v0.12.0...v0.12.1) (2026-12-20)
 
 
