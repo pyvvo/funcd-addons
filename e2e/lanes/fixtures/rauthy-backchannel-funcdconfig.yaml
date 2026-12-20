@@ -1,7 +1,8 @@
 # The addon-rauthy-backchannel lane's daemon config (funcd ADR-0377): containerd with egress on, so rauthy's engine
 # reaches the edge on the bridge address (ADR-0353), where funcd registers each client's back-channel logout address;
 # the data plane binds every address, so the bridge address takes it on the same listener. The add-on images come from
-# ghcr.io and docker.io, and the revocations Function's from the lane's registry.
+# ghcr.io and docker.io, and the revocations Function's from the lane's registry. The KV data is on disk, so the sign-outs
+# that the revocations Function keeps outlive funcd's restart.
 apiVersion: funcd.io/v1alpha1
 kind: FuncdConfig
 server:
@@ -15,6 +16,8 @@ server:
 storage:
   mode: file
   dataDir: /var/lib/funcd/data
+kvstore:
+  engine: badger
 auth:
   credentials:
     - tokenFile: /etc/funcd/tokens/admin

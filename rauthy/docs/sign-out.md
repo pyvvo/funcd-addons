@@ -30,4 +30,5 @@ spec:
 
 The edge then sends the Function each sign-out, and reads them back after a start before it serves a session of the
 provider; while the Function fails, those sessions get 503. The Function keeps each record in the KV store until it
-expires, under `sid:<session>` or `sub:<user>`.
+expires, under `sid:<session>` or `sub:<user>`. The records outlive a restart only where funcd keeps KV data on disk,
+with `kvstore.engine: badger` in its config: the default engine keeps it in memory.
