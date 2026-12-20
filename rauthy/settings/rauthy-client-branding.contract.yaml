@@ -44,6 +44,10 @@ input:
               host:
                 type: string
                 pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+              client:
+                type: string
+                maxLength: 63
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
               logo:
                 type: object
                 additionalProperties: false
@@ -72,6 +76,18 @@ input:
                   - color
             required:
               - provider
+          refs:
+            type: object
+            additionalProperties: false
+            properties:
+              client:
+                type: object
+                additionalProperties: false
+                properties:
+                  clientId:
+                    type: string
+                required:
+                  - clientId
         required:
           - name
           - config

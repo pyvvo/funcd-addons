@@ -174,28 +174,39 @@ export const handle = async (ctx, event) => {
   if (!Array.isArray(clients)) return answer({ reason: 'EngineRefused', message: "rauthy's client list is no JSON array" });
   const ours = clients.filter(registeredByFuncd);
 
-  // Each object takes the clients that serve its host, in name order, and one without a host takes rauthy's own; one
-  // that would share a client takes none.
+  // Each object takes, in name order, the client of the OIDCClient it names, whose ID funcd sends in refs (funcd ADR-0341
+  // Decision 2), else the clients that serve its host, else rauthy's own; one that would share a client takes none.
   const holder = new Map();
   const taken = new Map();
   const failed = new Map();
   for (const o of [...objects].sort(byName)) {
-    const host = o.config.host;
+    const { host, client } = o.config;
+    const id = o.refs?.client?.clientId;
+    if (client !== undefined && !id) {
+      failed.set(o.name, { reason: 'ClientNotReady', message: `the OIDCClient ${client} holds no client ID yet` });
+      continue;
+    }
     const mine =
-      host === undefined ? [{ id: RAUTHY }] : ours.filter((c) => c.redirect_uris.some((uri) => callbackHost(uri) === host));
+      client !== undefined
+        ? ours.filter((c) => c.id === id)
+        : host === undefined
+          ? [{ id: RAUTHY }]
+          : ours.filter((c) => c.redirect_uris.some((uri) => callbackHost(uri) === host));
     const shared = mine.find((c) => holder.has(c.id));
     if (mine.length === 0) {
-      failed.set(o.name, { reason: 'ClientNotFound', message: `no client that funcd registered serves ${host}` });
-    } else if (shared && host === undefined) {
+      const what = client !== undefined ? `the OIDCClient ${client} (${id})` : host;
+      failed.set(o.name, { reason: 'ClientNotFound', message: `no client that funcd registered serves ${what}` });
+    } else if (shared && host === undefined && client === undefined) {
       failed.set(o.name, {
         reason: 'ClientShared',
         message: `rauthy's own pages take one branding without a host, and ${holder.get(RAUTHY).name} sets them`,
       });
     } else if (shared) {
       const first = holder.get(shared.id);
+      const of = (b) => (b.config.client !== undefined ? `the OIDCClient ${b.config.client}` : b.config.host);
       failed.set(o.name, {
         reason: 'ClientShared',
-        message: `the client ${shared.id} serves ${host} and ${first.config.host}, which the branding ${first.name} sets`,
+        message: `the client ${shared.id} serves ${of(o)} and ${of(first)}, which the branding ${first.name} sets`,
       });
     } else {
       for (const c of mine) holder.set(c.id, o);

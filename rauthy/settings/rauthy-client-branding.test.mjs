@@ -178,6 +178,24 @@ test('of two brandings whose hosts one client serves, the later one in name orde
   assert.ok(!ctx.logos.has('dyn$two'));
 });
 
+test("a branding that names an OIDCClient brands the client whose ID funcd sends, and waits while it has none", async () => {
+  const named = (refs) => ({ name: 'notes', uid: 'notes-uid', generation: 1, config: { provider: 'login', client: 'notes', ...COLOR }, refs });
+  const ctx = rauthy([
+    { id: 'dyn$notes', redirect_uris: ['https://notes.example.com/.auth/callback'] },
+    { id: 'dyn$other', redirect_uris: ['https://other.example.com/.auth/callback'] },
+  ]);
+  assert.deepEqual(await call(ctx, [named({ client: { clientId: 'dyn$notes' } })]), { results: [{ name: 'notes', ok: true }] });
+  assert.deepEqual(ctx.themes.get('dyn$notes'), theme('dyn$notes', '#6c5ce7'));
+  assert.ok(!ctx.themes.has('dyn$other'));
+  assert.deepEqual(await call(ctx, [named(undefined)]), {
+    results: [{ name: 'notes', ok: false, reason: 'ClientNotReady', message: 'the OIDCClient notes holds no client ID yet' }],
+  });
+  assert.ok(!ctx.themes.has('dyn$notes'), 'a branding that waits for its client leaves it reset');
+  assert.deepEqual(await call(ctx, [named({ client: { clientId: 'dyn$gone' } })]), {
+    results: [{ name: 'notes', ok: false, reason: 'ClientNotFound', message: 'no client that funcd registered serves the OIDCClient notes (dyn$gone)' }],
+  });
+});
+
 test('a branding whose host no client of funcd serves is not ok, and funcd waits for its client', async () => {
   const ctx = rauthy([{ id: 'mine', redirect_uris: ['https://app.example.com/callback'] }]);
   assert.deepEqual(await call(ctx, [branding('app', 'app.example.com', COLOR)]), {
