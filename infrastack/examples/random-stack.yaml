@@ -1,6 +1,7 @@
 # One stack without an App: its state's Bucket prefix, which its Job owns; the ConfigMap that names it to the OpenTofu
-# runtime; the Secret that gets its outputs, plain and sensitive, one key per output; its Job, whose image is the random-stack module pushed with its
-# contract (funcdctl push random-stack <ref> --entry main.tf); and the InfraStack itself, which binds the Job.
+# runtime; its Job, whose image is the random-stack module pushed with its contract (funcdctl infra push random-stack
+# <ref>), and which defines the Store that gets its outputs, plain and sensitive, one key per output; and the InfraStack
+# itself, which binds the Job. The Store and its values go with the Job.
 apiVersion: funcd.io/v1alpha1
 kind: Bucket
 metadata:
@@ -27,21 +28,6 @@ spec:
     INFRASTACK_OUTPUTS_SECRET: random-stack-outputs
 ---
 apiVersion: funcd.io/v1alpha1
-kind: Secret
-metadata:
-  name: random-stack-outputs
-  namespace: default
-  resourceGroup: default
-spec:
-  owner:
-    kind: Job
-    name: random-stack
-  # The Job declares the keys it writes, so each exists before its first apply; the apply sets it.
-  data:
-    name: ""
-    token: ""
----
-apiVersion: funcd.io/v1alpha1
 kind: Job
 metadata:
   name: random-stack
@@ -60,9 +46,8 @@ spec:
     - ref: random-stack-infrastack
   secrets:
     - name: random-stack-outputs
-      keys:
-        - name
-        - token
+      type: Store
+      deletion: delete
   bindings:
     blob:
       - alias: state

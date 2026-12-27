@@ -1,6 +1,7 @@
 # The addon-infrastack lane's daemon config: the containerd runtime with file storage, the S3 gateway on the bridge for
 # the stacks' state, GHCR in addons.registries for the OpenTofu runtime's image, the lane's registries 127.0.0.1:5443
-# and 127.0.0.1:5444 for one built locally and for the reconciler's image, and an admin's and a developer's credentials.
+# and 127.0.0.1:5444 for one built locally and for the reconciler's image, an admin's and a developer's credentials, and
+# KV on disk with a Secrets key, which the Store of a stack's outputs needs (ADR-0379 Decision 5).
 apiVersion: funcd.io/v1alpha1
 kind: FuncdConfig
 server:
@@ -9,6 +10,10 @@ server:
 storage:
   mode: file
   dataDir: /var/lib/funcd/data
+kvstore:
+  engine: badger
+secrets:
+  encryptionKeyFile: /etc/funcd/tokens/secrets-key
 auth:
   credentials:
     - tokenFile: /etc/funcd/tokens/admin

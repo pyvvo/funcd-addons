@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -150,6 +149,12 @@ func (f *fixture) objects(t *testing.T, objects string) {
 	write(t, filepath.Join(f.funcd, "objects.json"), objects)
 }
 
+// runs is what funcdctl job runs prints, newest first.
+func (f *fixture) runs(t *testing.T, runs string) {
+	t.Helper()
+	write(t, filepath.Join(f.funcd, "runs.json"), runs)
+}
+
 func (f *fixture) awaiting(t *testing.T, names ...string) {
 	t.Helper()
 	var runs []map[string]map[string]string
@@ -160,7 +165,7 @@ func (f *fixture) awaiting(t *testing.T, names ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(f.funcd, "runs.json"), string(b))
+	f.runs(t, string(b))
 }
 
 func (f *fixture) stack(t *testing.T, reason, message string) {
@@ -638,8 +643,8 @@ func TestTheContractIsMadeFromTheVariablesAndOutputs(t *testing.T) {
 	if got := keysOf(at(t, doc, "input", "properties", "variables", "properties")); !reflect.DeepEqual(got, []string{"prefix"}) {
 		t.Errorf("an input schema holds a sensitive variable: %v", got)
 	}
-	if got := keysOf(at(t, doc, "output", "properties", "outputs", "properties")); !reflect.DeepEqual(got, []string{"name"}) {
-		t.Errorf("an output schema holds a sensitive output: %v", got)
+	if got := at(t, doc, "output", "properties", "outputs", "properties"); !reflect.DeepEqual(got, obj{{"name", obj{}}, {"secret", voidSchema}}) {
+		t.Errorf("a plain output takes any value and a sensitive one is named with none: %v", got)
 	}
 	defaults := contractOf(t, `{"root_module": {"variables": {"a": {"type": "string", "default": null}, "b": {"default": "x"},
 		"c": {"required": true}}}}`)
@@ -691,49 +696,83 @@ func TestToYAMLIsBlockStyle(t *testing.T) {
 
 // scenario: infra-outputs-lists-them
 //
-// funcd ADR-0356 Decision 8: the stack's Job, its contract, its ConfigMaps' INFRASTACK_OUTPUTS_SECRET, a later one
-// winning, and that Secret, each value the contract does not name printed as (sensitive).
-func TestOutputsPrintsEachKeyAndNeverASensitiveValue(t *testing.T) {
+// funcd ADR-0379 Decision 12: the outputs are those the Job's contract names, a plain one with its value in the Job's
+// newest succeeded apply, whatever ran after it, and a sensitive one as (sensitive). The Store that holds them is not read.
+func TestOutputsPrintsEachOutputAndNeverASensitiveValue(t *testing.T) {
 	f := newFixture(t)
-	b64 := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
-	f.objects(t, `{
-		"infrastack/edge": {"spec": {"bindings": {"job": [{"alias": "stack", "job": "edge"}]}}},
-		"job/edge": {"spec": {"bindings": {"config": ["edge-a", "edge-b"]}},
-		             "status": {"contract": {"output": {"properties": {"outputs": {"properties": {"host": {}}}}}}}},
-		"configmap/edge-a": {"spec": {"data": {"INFRASTACK_OUTPUTS_SECRET": "first"}}},
-		"configmap/edge-b": {"spec": {"data": {"INFRASTACK_OUTPUTS_SECRET": "edge-outputs"}}},
-		"secret/edge-outputs": {"spec": {"data": {"host": "`+b64("a.b-cdn.net")+`", "FRP_TOKEN": "`+b64("s3cret")+`",
-		                                          "extra": "`+b64("unnamed")+`"}}}}`)
+	f.edgeWithOutputs(t)
+	f.runs(t, `[
+		{"spec": {"input": {"action": "plan"}}, "status": {"result": {"plan": {"add": 0}}}},
+		{"spec": {"input": {"action": "apply"}}, "status": {"result": {"outputs": {"host": "b.b-cdn.net", "ports": [
+			7000,
+			7001
+		]}}}},
+		{"spec": {"input": {}}, "status": {"result": {"outputs": {"host": "a.b-cdn.net"}}}}]`)
 	code, out, stderr := run("outputs", "edge", "-n", "team-a")
 	if code != 0 {
 		t.Fatal(stderr)
 	}
-	if want := "NAME       VALUE\nhost       a.b-cdn.net\nFRP_TOKEN  (sensitive)\nextra      (sensitive)\n"; out != want {
+	if want := "NAME       VALUE\nhost       b.b-cdn.net\nports      [7000,7001]\nFRP_TOKEN  (sensitive)\n"; out != want {
 		t.Errorf("got %q, want %q", out, want)
 	}
-	if first := f.funcdCalls(t)[0].Args; !reflect.DeepEqual(first, []string{"get", "infrastack", "edge", "-n", "team-a", "-o", "json"}) {
-		t.Errorf("the first read: %v", first)
+	var args [][]string
+	for _, c := range f.funcdCalls(t) {
+		args = append(args, c.Args)
+	}
+	if want := [][]string{
+		{"get", "infrastack", "edge", "-n", "team-a", "-o", "json"},
+		{"get", "job", "edge", "-n", "team-a", "-o", "json"},
+		{"job", "runs", "edge", "-n", "team-a", "--phase", "Succeeded", "-o", "json"},
+	}; !reflect.DeepEqual(args, want) {
+		t.Errorf("got %v", args)
 	}
 	code, out, stderr = run("outputs", "edge", "-n", "team-a", "-o", "json")
 	if code != 0 {
 		t.Fatal(stderr)
 	}
-	var printed struct {
-		Outputs   map[string]string `json:"outputs"`
-		Sensitive []string          `json:"sensitive"`
-	}
-	if err := json.Unmarshal([]byte(out), &printed); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(printed.Outputs, map[string]string{"host": "a.b-cdn.net"}) || !reflect.DeepEqual(printed.Sensitive, []string{"FRP_TOKEN", "extra"}) {
+	if got := printedOutputs(t, out); !reflect.DeepEqual(got, printed{Outputs: map[string]any{"host": "b.b-cdn.net", "ports": "[7000,7001]"},
+		Sensitive: []string{"FRP_TOKEN"}}) {
 		t.Errorf("got %s", out)
 	}
-	for _, args := range [][]string{{"outputs", "edge", "-n", "team-a"}, {"outputs", "edge", "-n", "team-a", "-o", "json"}} {
-		if _, out, stderr := run(args...); strings.Contains(out+stderr, "s3cret") {
-			t.Errorf("%v prints a sensitive value", args)
-		}
-	}
 	refused(t, `"yaml" is no output format`, "outputs", "edge", "-o", "yaml")
+}
+
+// Once job.retention removed the runs that applied the stack, each output is still named, with no value.
+func TestOutputsNamesAnOutputWhoseRunIsGone(t *testing.T) {
+	f := newFixture(t)
+	f.edgeWithOutputs(t)
+	f.runs(t, `[]`)
+	code, out, stderr := run("outputs", "edge")
+	if want := "NAME       VALUE\nhost       (no run kept)\nports      (no run kept)\nFRP_TOKEN  (sensitive)\n"; code != 0 || out != want {
+		t.Errorf("exit %d, got %q, want %q; %s", code, out, want, stderr)
+	}
+	_, out, _ = run("outputs", "edge", "-o", "json")
+	if got := printedOutputs(t, out); !reflect.DeepEqual(got, printed{Outputs: map[string]any{"host": nil, "ports": nil}, Sensitive: []string{"FRP_TOKEN"}}) {
+		t.Errorf("got %s", out)
+	}
+}
+
+type printed struct {
+	Outputs   map[string]any `json:"outputs"`
+	Sensitive []string       `json:"sensitive"`
+}
+
+func printedOutputs(t *testing.T, out string) printed {
+	t.Helper()
+	var p printed
+	if err := json.Unmarshal([]byte(out), &p); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return p
+}
+
+// edgeWithOutputs is the InfraStack edge, whose Job's contract names the outputs host, ports and the sensitive FRP_TOKEN.
+func (f *fixture) edgeWithOutputs(t *testing.T) {
+	t.Helper()
+	f.objects(t, `{
+		"infrastack/edge": {"spec": {"bindings": {"job": [{"alias": "stack", "job": "edge"}]}}},
+		"job/edge": {"status": {"contract": {"output": {"properties": {"outputs": {"properties": {
+			"FRP_TOKEN": {"type": "null"}, "host": {}, "ports": {}}}}}}}}}`)
 }
 
 // Of the Job's runs that await approval, approve hands funcdctl job approve the one the stack's Ready condition names,
@@ -811,8 +850,6 @@ func TestARefusedReadEndsOutputsWithFuncdctlsError(t *testing.T) {
 	f := newFixture(t)
 	f.objects(t, `{"infrastack/edge": {"spec": {"bindings": {"job": [{"alias": "stack", "job": "edge"}]}}}}`)
 	refused(t, regexp.QuoteMeta("store.Get: job/edge not found"), "outputs", "edge")
-	f.objects(t, `{"infrastack/edge": {"spec": {"bindings": {"job": [{"alias": "stack", "job": "edge"}]}}}, "job/edge": {"spec": {}}}`)
-	refused(t, "binds no ConfigMap that names INFRASTACK_OUTPUTS_SECRET", "outputs", "edge")
 }
 
 // stamp runs stamp.go, as `just plugins` does, on the Addon at addon, and returns the image it stamps.

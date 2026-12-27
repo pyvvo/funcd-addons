@@ -15,10 +15,10 @@ The run's input is ``{"action": "apply" | "destroy" | "plan", "variables": {...}
 the stack sets none (funcd ADR-0355 Decision 3, amended 2026-11-24), and the module's own variables
 and state files never reach a run (funcd ADR-0355 Decision 3). The Job's bound ConfigMap gives
 ``INFRASTACK_STATE_BUCKET`` and ``INFRASTACK_STATE_PREFIX``, the Bucket and the prefix of its blob binding ``state``,
-and may give ``INFRASTACK_OUTPUTS_SECRET``, the Secret it owns that gets every output of an apply, one key each (funcd
-ADR-0356). Its bound Secrets give OpenTofu its environment, each key in upper case or named ``TF_VAR_<variable>`` but
-none named as one of the module's outputs, and may give ``INFRASTACK_STATE_PASSPHRASE``, which turns OpenTofu's state
-and plan encryption on.
+and may give ``INFRASTACK_OUTPUTS_SECRET``, the Store it owns, a Secret of type Store (funcd ADR-0379), that gets every
+output of an apply, one key each (funcd ADR-0356). Its bound config Secrets give OpenTofu its environment, each key in
+upper case or named ``TF_VAR_<variable>`` but none named as one of the module's outputs, and may give
+``INFRASTACK_STATE_PASSPHRASE``, which turns OpenTofu's state and plan encryption on.
 """
 
 from __future__ import annotations
@@ -75,9 +75,9 @@ def check_outputs(names: list[str]) -> None:
 
 
 def write_outputs(context: Any, secret: str, outputs: dict[str, Any]) -> None:
-    """Write each output into the Secret ``secret``, one key each, a string as it is and any other value as its JSON
-    (funcd ADR-0356 Decision 2). A write that funcd refuses fails the run, naming the output and the Secret, never the
-    value (Decision 3)."""
+    """Write each output into the Store ``secret``, one key each, a string as it is and any other value as its JSON
+    (funcd ADR-0356 Decision 2). A write that funcd refuses, as it refuses any to a config Secret (funcd ADR-0379
+    Decision 2), fails the run, naming the output and the Secret, never the value (Decision 3)."""
     for name in sorted(outputs):
         value = outputs[name]
         try:
@@ -265,9 +265,9 @@ class Run:
         return env
 
     def _env(self) -> dict[str, str]:
-        """OpenTofu's environment: the base one, the bound Secrets' keys in upper case or named TF_VAR_<variable> but
-        none named as one of the module's outputs, so no output feeds a run (funcd ADR-0356 Decision 7), and the
-        encryption the passphrase turns on."""
+        """OpenTofu's environment: the base one, the keys of the bound config Secrets, which a read that names no Secret
+        gives (funcd ADR-0379 Decision 6), in upper case or named TF_VAR_<variable> but none named as one of the module's
+        outputs, so no output feeds a run (funcd ADR-0356 Decision 7), and the encryption the passphrase turns on."""
         env = self._base_env()
         secrets = self.context.secret
         for key in secrets.list():

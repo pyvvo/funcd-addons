@@ -19,7 +19,8 @@ The contract that `funcdctl infra push` makes from the module has the input `act
 - A module with no plain variable takes `variables: {"type": "null"}`, a side that takes nothing, as
   [ADR-0090](https://github.com/pyvvo/funcd/blob/main/docs/adr/0090-mandatory-single-io-schema.md) has a
   Function's, so a run's input sets none.
-- The output holds `outputs`, the plain outputs, none required, and `plan`, a plan run's finding.
+- The output holds `outputs`, the module's outputs, none required, a sensitive one with the type `null`, which names it
+  and lets no run answer its value, and `plan`, a plan run's finding.
 - A wrong variable fails the run's creation with 422, naming its path, and the stack shows `InvalidVariables`.
 
 ## The preview and the apply
@@ -40,24 +41,31 @@ The contract that `funcdctl infra push` makes from the module has the input `act
 
 Once the apply is done, the runtime writes every output, plain or sensitive, into
 [the Secret](https://github.com/pyvvo/funcd/blob/main/docs/adr/0356-a-stacks-outputs-reach-its-readers-through-the-secret-its-job-owns.md)
-that `INFRASTACK_OUTPUTS_SECRET` names: one `ctx.secret.put` each, a string as it is and any other value as its
-JSON. It answers only after the last write, with `{"outputs": {...}}`, the plain ones.
+of type `Store` that `INFRASTACK_OUTPUTS_SECRET` names: one `ctx.secret.put` each, a string as it is and any other value
+as its JSON. It answers only after the last write, with `{"outputs": {...}}`, the plain ones.
 
-- A write that funcd refuses, such as for a Secret that the Job does not own, fails the run, naming the output and
-  the Secret but no value. The change stays in the state, and the stack's next apply writes every output again.
+- A write that funcd refuses, such as for a Secret that the Job does not own or that is no Store, fails the run, naming
+  the output and the Secret but no value. The change stays in the state, and the stack's next apply writes every output
+  again.
 - With no `INFRASTACK_OUTPUTS_SECRET`, the plain outputs are in the result alone, and each sensitive one is kept
   nowhere, which the run logs by its name.
-- The Job declares each key that it writes, so the Secret holds each key, empty, before the first apply.
+- An outputs Secret of a stack from before v0.15.0 is a config Secret, which takes no write from funcd v0.59.0 on, and a
+  Secret's type never changes: define a Store of another name, and name it in `INFRASTACK_OUTPUTS_SECRET` and in each
+  reader. The stack's next apply writes every output into it.
+- The Store starts empty. A reader that declares its keys, as a Function's `secrets` entry does, starts once the first
+  apply wrote them. The stack's own Job declares none: it would wait for what only its run writes.
 - An output's name is its key in the Secret: a letter or `_`, then letters, digits or `_`, starting with neither
   `FUNCD_`, which no reader loads, nor `INFRASTACK_`, the runtime's own settings. Another name fails a run's first
   call before it plans, naming the output: rename it in the module. A destroy skips the check.
 - A destroy empties each output key that it read before the destroy, and keeps the key, so no reader waits for it
-  again. It answers `{}`. An emptying that funcd refuses is logged by the output's name, and the run goes on.
+  again. It answers `{}`. An emptying that funcd refuses is logged by the output's name, and the run goes on. funcd
+  refuses to delete a Store that holds keys, so define it with `deletion: delete`, as the examples do: it then goes with
+  the Job or the App that defines it.
 
 ## The environment
 
-The Job's bound Secrets give OpenTofu its environment: each key in upper case, such as `BUNNYNET_API_KEY`, and each
-`TF_VAR_<variable>`, as [`examples/token-stack.yaml`](../examples/token-stack.yaml) passes its sensitive variable
+The Job's bound config Secrets, not its Store, give OpenTofu its environment: each key in upper case, such as
+`BUNNYNET_API_KEY`, and each `TF_VAR_<variable>`, as [`examples/token-stack.yaml`](../examples/token-stack.yaml) passes its sensitive variable
 `token` as `TF_VAR_token`. There are two exceptions:
 
 - A key that starts with `AWS_` never reaches OpenTofu, since the state's S3 key pair takes that name.

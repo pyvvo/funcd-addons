@@ -6,15 +6,22 @@ import { handle } from './random-stack-reader.mjs';
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
-// ctx.secret as a Function's bound Secrets answer it: a key no bound Secret holds reads as undefined.
-const contextOf = (data) => ({ secret: { get: async (key) => data[key] } });
+// ctx.secret as the bound Store answers it: a key it does not hold reads as undefined, and another Secret is refused.
+const contextOf = (data) => ({
+  secret: {
+    get: async (binding, key) => {
+      assert.equal(binding, 'random-stack-outputs');
+      return data[key];
+    },
+  },
+});
 
 test('it answers the plain output and the sha256 of the sensitive one', async () => {
   const got = await handle(contextOf({ name: 'example-ant', token: 's3cret' }), { data: null });
   assert.deepEqual(got, { name: 'example-ant', tokenSha256: sha256('s3cret') });
 });
 
-test('each call reads the Secret again, so a later apply reaches the next call', async () => {
+test('each call reads the Store again, so a later apply reaches the next call', async () => {
   const data = { name: 'example-ant', token: 's3cret' };
   const ctx = contextOf(data);
   await handle(ctx, { data: null });

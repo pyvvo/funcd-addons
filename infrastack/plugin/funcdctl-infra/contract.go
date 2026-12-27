@@ -139,8 +139,8 @@ func schema(tofuType any) obj {
 }
 
 // contract is the module's contract from its configuration (funcd ADR-0355 Decision 3): the run's input of an action
-// and the variables that are not sensitive, required when they have no default, and its output of the plain outputs
-// or a plan run's finding.
+// and the variables that are not sensitive, required when they have no default, and its output of the outputs, a
+// sensitive one with no value, or a plan run's finding.
 func contract(m shown) obj {
 	var variables obj
 	var needed []string
@@ -162,9 +162,13 @@ func contract(m shown) obj {
 	}
 	var outputs obj
 	for _, name := range sortedKeys(m.RootModule.Outputs) {
-		if !m.RootModule.Outputs[name].Sensitive {
-			outputs = append(outputs, field{name, obj{}})
+		// A sensitive output is a member that takes no value: no run may answer it, and funcdctl infra outputs reads its
+		// name here, since nobody reads the Store that holds its value (funcd ADR-0379 Decision 12).
+		takes := obj{}
+		if m.RootModule.Outputs[name].Sensitive {
+			takes = voidSchema
 		}
+		outputs = append(outputs, field{name, takes})
 	}
 	required := []string{"action"}
 	if len(needed) > 0 {

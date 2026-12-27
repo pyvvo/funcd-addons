@@ -26,14 +26,13 @@ when `server.network.internalAllow` lists the gateway's bridge address and port,
 
 ## Declare a stack
 
-A stack is five objects of one namespace, as in `examples/random-stack.yaml`:
+A stack is four objects of one namespace, as in `examples/random-stack.yaml`:
 
 | Object | Holds |
 |---|---|
 | a Bucket prefix | the stack's state, its lock and its saved plans; its owner is the stack's Job |
 | a ConfigMap | `INFRASTACK_STATE_BUCKET`, `INFRASTACK_STATE_PREFIX` and, optionally, `INFRASTACK_OUTPUTS_SECRET` |
-| a Secret | the stack's outputs, plain and sensitive, one key each, written by its Job, which owns it |
-| the Job | the module as its image, on `opentofu1`, with the blob binding `state`, the ConfigMap and the Secrets |
+| the Job | the module as its image, on `opentofu1`, with the blob binding `state`, the ConfigMap and the Secrets; under `spec.secrets` it defines the [Store](#read-the-outputs) of the stack's outputs |
 | the InfraStack | `bindings.job`, the Job as `stack`, `config.variables` and `deletion` |
 
 The InfraStack's `spec.config` holds `variables`, the module's variables, and `drift`, an optional schedule of
@@ -54,13 +53,18 @@ destroy run, which waits for approval too, and the stack goes once that run succ
 
 ## Read the outputs
 
-After the apply, the runtime writes every [output](docs/runs.md#the-outputs), plain or sensitive, into the Secret
-that `INFRASTACK_OUTPUTS_SECRET` names. A sensitive output is in no result, preview, status or log line.
+After the apply, the runtime writes every [output](docs/runs.md#the-outputs), plain or sensitive, into the
+[Secret of type `Store`](https://github.com/pyvvo/funcd/blob/main/docs/adr/0379-a-secret-of-type-store-holds-what-workloads-write.md)
+that `INFRASTACK_OUTPUTS_SECRET` names. A sensitive output's value is in no result, preview, status or log line, and no
+API shows it.
 
-- A Function that binds the outputs Secret reads each output through `ctx.secret`, a changed one at its next read,
-  with no new revision, as [`examples/random-stack-reader.yaml`](examples/random-stack-reader.yaml) does.
+- A Function that binds the Store reads each output by the Store's name through `ctx.secret`, a changed one at its next
+  read, with no new revision, as [`examples/random-stack-reader.yaml`](examples/random-stack-reader.yaml) does.
 - An add-on object that binds it gets in its engine's environment the keys that its Addon lists in `secretKeys`, and
   a changed value replaces the engine.
+
+A Store needs funcd v0.59.0 or later. A server that stores to disk also needs `kvstore.engine: badger` and
+`secrets.encryptionKeyFile`: until then the Store takes no value, and the stack's run fails.
 
 ## Check a stack for drift
 
@@ -81,7 +85,7 @@ run.
 
 ## In an App
 
-An App holds a stack as it holds the five objects above, its
+An App holds a stack as it holds the four objects above, the Store defined among its own `secrets`, its
 [Job](https://github.com/pyvvo/funcd/blob/main/docs/adr/0350-an-app-declares-jobs-as-it-declares-functions.md) included.
 Its template's `images` name the module's bundle, since a template's Job takes only its own images, so `app/` holds
 the Addon alone. funcd-functions' [frp-bunny App](https://github.com/pyvvo/funcd-functions/tree/main/apps/frp-bunny)
