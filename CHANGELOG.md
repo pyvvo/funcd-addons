@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.15.0](https://github.com/pyvvo/funcd-addons/compare/v0.14.0...v0.15.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infrastack:** the add-on needs funcd v0.59.0, and a stack's outputs Secret must be of type Store. A config Secret takes no write any more, and a Secret's type never changes: define a Store of another name and name it in INFRASTACK_OUTPUTS_SECRET and in each reader.
+
+### Features
+
+* **infrastack:** a stack's outputs are in a Store, and funcdctl infra outputs reads its last applied run ([#70](https://github.com/pyvvo/funcd-addons/issues/70)) ([0244b57](https://github.com/pyvvo/funcd-addons/commit/0244b57543eed1724e07168b27e4809d06e37a3a))
+
 ## [0.14.0](https://github.com/pyvvo/funcd-addons/compare/v0.13.0...v0.14.0) (2026-12-20)
 
 
