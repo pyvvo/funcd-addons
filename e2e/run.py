@@ -791,8 +791,11 @@ def f141_stack() -> None:
     took = phase("infrastacks", "random-stack", "Ready", 180) if rc == 0 else None
     check("F141: the stack's run applies on the Addon's OpenTofu image under dev", took is not None,
           out if rc else f"job {status('jobs', 'random-stack').get('conditions')}; stack {status('infrastacks', 'random-stack')}")
-    name = secret_data("random-stack-outputs").get("name", "")
-    check("F144: its plain output is in its Secret", name.startswith("example-"), name)
+    rc, out = ctl("infra", "outputs", "random-stack", "-n", "default", "-o", "json")
+    printed = json.loads(out) if rc == 0 else {}
+    # A folder's dev reads no pushed module's contract, which names the sensitive outputs: addon-infrastack checks those.
+    check("F144: funcdctl infra outputs prints its plain output",
+          str(printed.get("outputs", {}).get("name")).startswith("example-"), out)
 
 
 def main() -> int:

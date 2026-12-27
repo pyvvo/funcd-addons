@@ -29,6 +29,8 @@ output:
       additionalProperties: false
       properties:
         name: {}
+        token:
+          type: "null"
     plan:
       type: object
       additionalProperties: false

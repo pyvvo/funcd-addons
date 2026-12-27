@@ -127,7 +127,7 @@ addon-rauthy-restore:
   venom: e2e/lanes/addon-rauthy-restore.venom.yml
 
 addon-infrastack:
-  description: pyvvo/funcd-addons' InfraStack add-on on real containerd (ADR-0344, ADR-0345, ADR-0348, ADR-0349, ADR-0355, ADR-0356) — an admin registers the add-on's Addon, which ships the OpenTofu runtime and the Engineless kind InfraStack; the add-on's plugin pushes the example modules from the VM on Docker; a run whose variables break the module's contract is refused; the example stack previews, is approved, applies with its state in a Bucket prefix through the S3 gateway and turns Ready, a Function reads its outputs from the Secret its Job owns and sees a later apply's value, a sensitive output is in no status, log or plugin line, and once deleted the stack is held until its approved destroy succeeded; a second stack's module takes its sensitive variable from a Secret its Job binds.
+  description: pyvvo/funcd-addons' InfraStack add-on on real containerd (ADR-0344, ADR-0345, ADR-0348, ADR-0349, ADR-0355, ADR-0356) — an admin registers the add-on's Addon, which ships the OpenTofu runtime and the Engineless kind InfraStack; the add-on's plugin pushes the example modules from the VM on Docker; a run whose variables break the module's contract is refused; the example stack previews, is approved, applies with its state in a Bucket prefix through the S3 gateway and turns Ready, a Function reads its outputs from the Store its Job defines and sees a later apply's value, a sensitive output is in no status, log or plugin line, and once deleted the stack is held until its approved destroy succeeded; a second stack's module takes its sensitive variable from a Secret its Job binds.
   # The add-on's files are this repository's, at the commit under test. The build makes the OpenTofu runtime's image
   # from infrastack/runtime with the add-on's own recipe, run at FUNCD_LANES_ROOT, and the shim its pins.json names, so
   # the runs and the plugin use the runtime under test whatever image the Addon pins; funcd's e2e/laneregistry serves it
@@ -160,6 +160,7 @@ addon-infrastack:
   tokens:
     admin: addon-infrastack-lane-admin
     developer: addon-infrastack-lane-developer
+    secrets-key: addon-infrastack-lane-key-32-by!
   # The suite pushes the modules with the add-on's plugin.
   push:
     - artifact: random-stack-reader.mjs
@@ -167,7 +168,7 @@ addon-infrastack:
   venom: e2e/lanes/addon-infrastack.venom.yml
 
 addon-frp-bunny:
-  description: funcd-functions' frp-bunny App on real containerd with egress on and no spend (ADR-0345, ADR-0352, ADR-0353, ADR-0356) — the fake module in place of Bunny's, a local frps on the bridge over websocket, and pyvvo/funcd-addons' InfraStack and Tunnel Addons; the App's stack previews, is approved and applies, the Tunnel's engine is replaced with the FRP_TOKEN that the apply writes into the outputs Secret, its frpc dials frps with it through the egress gateway, a call to frps with the public host reaches the hello Function through frpc and the edge, and the App's deletion waits for the stack's approved destroy.
+  description: funcd-functions' frp-bunny App on real containerd with egress on and no spend (ADR-0345, ADR-0352, ADR-0353, ADR-0356) — the fake module in place of Bunny's, a local frps on the bridge over websocket, and pyvvo/funcd-addons' InfraStack and Tunnel Addons; the App's stack previews, is approved and applies, the Tunnel, which waits for FRP_TOKEN, starts once the apply wrote it into the Store of the stack's outputs, its frpc dials frps with it through the egress gateway, a call to frps with the public host reaches the hello Function through frpc and the edge, and the App's deletion waits for the stack's approved destroy.
   # The App comes from the funcd-functions module that funcd's go.mod pins, and the add-ons' files from this repository.
   # The build makes the OpenTofu runtime's image with this repository's recipe, as the addon-infrastack lane does, and
   # funcd's e2e/laneregistry serves it in the VM; the Tunnel Addon pulls its image from GHCR by the digest it pins,
@@ -205,6 +206,7 @@ addon-frp-bunny:
   tokens:
     admin: addon-frp-bunny-lane-admin
     developer: addon-frp-bunny-lane-developer
+    secrets-key: addon-frp-bunny-lane-key-32-byt!
   venom: e2e/lanes/addon-frp-bunny.venom.yml
 
 addon-frp-bunny-live:
@@ -231,9 +233,8 @@ addon-frp-bunny-live:
       to: tunnel-addon.yaml
     - from: e2e/lanes/fixtures/frp-bunny/funcdconfig.yaml
       to: funcdconfig.yaml
-    - from: e2e/lanes/fixtures/frp-bunny/live-outputs.yaml
-      to: live-outputs.yaml
   tokens:
     admin: addon-frp-bunny-live-lane-admin
     developer: addon-frp-bunny-live-lane-developer
+    secrets-key: addon-frp-bunny-lane-key-32-byt!
   venom: e2e/lanes/addon-frp-bunny-live.venom.yml

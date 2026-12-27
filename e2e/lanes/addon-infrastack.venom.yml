@@ -6,12 +6,12 @@
 # that Job for the Function that funcd creates from the Addon's image (ADR-0349, ADR-0358): a run whose variables break
 # the contract is refused; the stack's run
 # previews its plan (ADR-0348), waits for an approval, applies it with the state in a Bucket prefix through the S3
-# gateway, writes both outputs into the Secret the Job owns, which a Function reads at each call, and the stack turns
-# Ready (ADR-0356); deleted, it is held until its destroy run, approved too, succeeded (ADR-0345 Decision 6). Then the
-# example token-stack, whose module's variable token is sensitive, takes it from a Secret its Job binds.
+# gateway, writes both outputs into the Store the Job defines, which a Function reads at each call, and the stack turns
+# Ready (ADR-0356, ADR-0379); deleted, it is held until its destroy run, approved too, succeeded (ADR-0345 Decision 6).
+# Then the example token-stack, whose module's variable token is sensitive, takes it from a Secret its Job binds.
 #
 # The ADRs' outputs are frp-bunny's: random-stack's plain output name stands in for pullzone_host, and its sensitive
-# output token for FRP_TOKEN.
+# output token for FRP_TOKEN. No API shows a Store's value, so the suite compares with OpenTofu's state in the Bucket.
 #
 # The lane builds the runtime's image from the add-on's runtime/ and stages it as opentofu.tar: funcd's
 # e2e/laneregistry serves it in the VM, and the Addon and the plugin take it from there.
@@ -202,7 +202,7 @@ testcases:
           - result.systemout ShouldContainSubstring PATHS=[/variables/prefix]
           - result.systemout ShouldContainSubstring RUNS=0
 
-  - name: "scenario stack-outputs-reach-function: random-stack's approved apply answers its plain output, and the reader reads both outputs from the Secret the Job owns"
+  - name: "scenario stack-outputs-reach-function: random-stack's approved apply answers its plain output, and the reader reads both outputs from the Store the Job defines"
     steps:
       - type: exec
         script: |
@@ -259,42 +259,42 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "KEYS=outputs OUTPUTS=name NAME=example-"
-      # The reader answers only the sha256 of the sensitive output, which the admin's read of the Secret checks. Its first
+      # The reader answers only the sha256 of the sensitive output, which the stack's state checks. Its first
       # answer must hold the values (ADR-0356 Decisions 2 and 6): only a call that fails is sent again.
       - type: exec
         script: &reader |
           limactl shell --workdir / {{.vm}} sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.admintoken}} bash -c '
-            secret=$(funcdctl get secret random-stack-outputs -n default -o json)
             answer=""
             for i in $(seq 1 15); do
               answer=$(curl -sf -X POST -H "content-type: application/json" -d "{\"data\":null}" http://127.0.0.1:8081/function/random-stack-reader) && break
               answer=""; sleep 2
             done
-            python3 -c "import sys,json,base64,hashlib;d=json.loads(sys.argv[1])[\"spec\"][\"data\"];a=json.loads(sys.argv[2]);v=lambda k:base64.b64decode(d.get(k,\"\")).decode();print(\"READ_NAME=%s NAME_MATCH=%s TOKEN_MATCH=%s TOKEN_LEN=%d\" % (a.get(\"name\"),a.get(\"name\")==v(\"name\"),a.get(\"tokenSha256\")==hashlib.sha256(v(\"token\").encode()).hexdigest(),len(v(\"token\"))))" "$secret" "$answer"'
+            python3 -c "import sys,json,hashlib;d=json.load(open(sys.argv[1]))[\"outputs\"];a=json.loads(sys.argv[2]);v=lambda k:d[k][\"value\"];print(\"READ_NAME=%s NAME_MATCH=%s TOKEN_MATCH=%s TOKEN_LEN=%d\" % (a.get(\"name\"),a.get(\"name\")==v(\"name\"),a.get(\"tokenSha256\")==hashlib.sha256(v(\"token\").encode()).hexdigest(),len(v(\"token\"))))" /var/lib/funcd/data/blob/s3/default/stacks/random-stack/terraform.tfstate "$answer"'
         info: "the reader → {{.result.systemout}} {{.result.systemerr}}"
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "READ_NAME=example-"
           - result.systemout ShouldContainSubstring "NAME_MATCH=True TOKEN_MATCH=True TOKEN_LEN=24"
 
-  - name: "scenario stack-outputs-never-shown: random-stack's sensitive token is in no run status, preview document, log line or funcdctl infra outputs line"
+  - name: "scenario stack-outputs-never-shown: random-stack's sensitive token is in no run status, preview document, log line, answer for its Store or funcdctl infra outputs line"
     steps:
       # Each count is the lines that hold the token; the run's status and the plugin's table show the plain output.
       - type: exec
         script: |
           limactl shell --workdir / {{.vm}} sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.admintoken}} bash -c '
-            tok=$(funcdctl get secret random-stack-outputs -n default -o json | python3 -c "import sys,json,base64;print(base64.b64decode(json.load(sys.stdin)[\"spec\"][\"data\"][\"token\"]).decode())")
+            tok=$(python3 -c "import sys,json;print(json.load(open(sys.argv[1]))[\"outputs\"][\"token\"][\"value\"])" /var/lib/funcd/data/blob/s3/default/stacks/random-stack/terraform.tfstate)
             [ ${#tok} -eq 24 ] || { echo "TOKEN_LEN=${#tok}"; exit 1; }
             run=$(funcdctl job runs random-stack -n default -o json | python3 -c "import sys,json;print([r[\"metadata\"][\"name\"] for r in json.load(sys.stdin) if r.get(\"status\",{}).get(\"phase\")==\"Succeeded\"][0])")
             d=/tmp/never-shown; rm -rf $d; mkdir -p $d
             funcdctl get jobrun "$run" -n default -o json > $d/status.json
             python3 -c "import sys,json;print(json.dumps(json.load(open(sys.argv[1]))[\"status\"][\"preview\"]))" $d/status.json > $d/preview.json
             funcdctl job logs "$run" -n default > $d/logs.txt 2>&1
+            funcdctl get secret random-stack-outputs -n default -o json > $d/store.json
             funcdctl infra outputs random-stack -n default > $d/outputs.txt 2>&1
             funcdctl infra outputs random-stack -n default -o json > $d/outputs.json 2>&1
             journalctl -u funcd-demo --no-pager > $d/journal.txt 2>&1
             echo "RUN=$run"
-            for f in status.json preview.json logs.txt outputs.txt outputs.json journal.txt; do printf "%s=%s " "$f" "$(grep -cF -- "$tok" $d/$f)"; done
+            for f in status.json preview.json logs.txt store.json outputs.txt outputs.json journal.txt; do printf "%s=%s " "$f" "$(grep -cF -- "$tok" $d/$f)"; done
             echo
             grep -q "Apply complete" $d/logs.txt && echo LOGS_HOLD_THE_APPLY
             grep -q "\"name\": \"example-" $d/status.json && echo STATUS_HOLDS_THE_PLAIN_OUTPUT
@@ -305,7 +305,7 @@ testcases:
         info: "never shown → {{.result.systemout}} {{.result.systemerr}}"
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "status.json=0 preview.json=0 logs.txt=0 outputs.txt=0 outputs.json=0 journal.txt=0"
+          - result.systemout ShouldContainSubstring "status.json=0 preview.json=0 logs.txt=0 store.json=0 outputs.txt=0 outputs.json=0 journal.txt=0"
           - result.systemout ShouldContainSubstring LOGS_HOLD_THE_APPLY
           - result.systemout ShouldContainSubstring STATUS_HOLDS_THE_PLAIN_OUTPUT
           - result.systemout ShouldContainSubstring "TABLE=name example-…;token (sensitive)"
@@ -546,9 +546,11 @@ testcases:
           limactl shell --workdir / {{.vm}} sudo bash -c '
             export FUNCD_SERVER=http://127.0.0.1:8080
             for o in function/random-stack-reader job/random-stack job/token-stack \
-              secret/random-stack-outputs secret/token-stack-token configmap/random-stack-infrastack configmap/token-stack-infrastack; do
+              secret/token-stack-token configmap/random-stack-infrastack configmap/token-stack-infrastack; do
               FUNCD_TOKEN={{.devtoken}} funcdctl delete ${o%%/*} ${o#*/} -n default || true
             done
+            for i in $(seq 30); do FUNCD_TOKEN={{.devtoken}} funcdctl get secret random-stack-outputs -n default >/dev/null 2>&1 || break; sleep 1; done
+            FUNCD_TOKEN={{.devtoken}} funcdctl get secret random-stack-outputs -n default 2>&1 | grep -q "not found" && echo THE_STORE_WENT_WITH_ITS_JOB
             FUNCD_TOKEN={{.admintoken}} funcdctl delete addon infrastack
             systemctl stop lane-registry lane-registry-kind 2>/dev/null || true
             if [ -f /usr/local/share/ca-certificates/funcd-lane-registry.crt ]; then
@@ -558,4 +560,5 @@ testcases:
             echo CLEANED'
         assertions:
           - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring THE_STORE_WENT_WITH_ITS_JOB
           - result.systemout ShouldContainSubstring CLEANED

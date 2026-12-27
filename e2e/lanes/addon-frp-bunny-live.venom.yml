@@ -77,7 +77,7 @@ testcases:
           - result.systemout ShouldContainSubstring "applied Addon/infrastack"
           - result.systemout ShouldContainSubstring "applied Addon/tunnel"
 
-  - name: the Bunny API key becomes the Secret bunny-api, and the outputs Secret and both EgressPolicies are applied
+  - name: the Bunny API key becomes the Secret bunny-api, and both EgressPolicies are applied
     steps:
       - type: exec
         script: |
@@ -92,7 +92,6 @@ testcases:
             python3 -c "import base64; k = open(\"bunny.key\", \"rb\").read().strip(); open(\"bunny-api.yaml\", \"w\").write(\"apiVersion: funcd.io/v1alpha1\nkind: Secret\nmetadata:\n  name: bunny-api\n  namespace: default\n  resourceGroup: default\nspec:\n  data:\n    BUNNYNET_API_KEY: \" + base64.b64encode(k).decode() + \"\n\")"
             funcdctl apply -f bunny-api.yaml
             shred -u bunny-api.yaml bunny.key
-            funcdctl apply -f live-outputs.yaml
             sed "s/frp-bunny-example/{{.bunnyname}}/g" egress.yaml > egress-live.yaml
             funcdctl apply -f egress-live.yaml'
         info: "secrets and egress → {{.result.systemout}} {{.result.systemerr}}"
@@ -128,7 +127,7 @@ testcases:
           limactl shell --workdir /opt/lane {{.vm}} sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} bash -c '
             [ -f LIVE_OK ] || { echo "the operator named no live run"; exit 1; }
             for o in addon/infrastack addon/tunnel; do FUNCD_TOKEN={{.admintoken}} funcdctl get ${o%%/*} ${o#*/} >/dev/null || { echo "no ${o}: no deploy"; exit 1; }; done
-            for o in secret/bunny-api secret/frp-bunny-outputs egresspolicy/frp-bunny-stack egresspolicy/frp-bunny-tunnel; do
+            for o in secret/bunny-api egresspolicy/frp-bunny-stack egresspolicy/frp-bunny-tunnel; do
               funcdctl get ${o%%/*} ${o#*/} -n default >/dev/null || { echo "no ${o}: no deploy"; exit 1; }
             done
             funcdctl app deploy {{.registry}}/frp-bunny:0.1.0 -n default -f values/live.yaml --name frp-bunny --no-wait'
@@ -252,7 +251,7 @@ testcases:
           limactl shell --workdir / {{.vm}} sudo bash -c '
             export FUNCD_SERVER=http://127.0.0.1:8080
             rm -f /opt/lane/bunny.key /opt/lane/bunny-api.yaml /opt/lane/egress-live.yaml
-            for s in frp-bunny-outputs bunny-api; do FUNCD_TOKEN={{.devtoken}} funcdctl delete secret $s -n default || true; done
+            FUNCD_TOKEN={{.devtoken}} funcdctl delete secret bunny-api -n default || true
             for e in frp-bunny-stack frp-bunny-tunnel; do FUNCD_TOKEN={{.devtoken}} funcdctl delete egresspolicy $e -n default || true; done
             FUNCD_TOKEN={{.admintoken}} funcdctl delete addon tunnel || true
             FUNCD_TOKEN={{.admintoken}} funcdctl delete addon infrastack || true

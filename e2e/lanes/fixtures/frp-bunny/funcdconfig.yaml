@@ -2,7 +2,8 @@
 # fence through the egress gateway under the EgressPolicy that names it (ADR-0352) and reaches the edge on the bridge
 # address (ADR-0353); the stack's Job reaches the S3 gateway on the bridge address, which internalAllow lists; the edge
 # takes a request's client from the X-Real-IP that a Tunnel's engine passes on, which Bunny sets to the visitor
-# (ADR-0354), and logs it; and the registries of the add-ons' images are listed.
+# (ADR-0354), and logs it; the registries of the add-ons' images are listed; and KV is on disk with a Secrets key, which
+# the Store of the stack's outputs needs (ADR-0379 Decision 5).
 apiVersion: funcd.io/v1alpha1
 kind: FuncdConfig
 server:
@@ -24,6 +25,10 @@ server:
 storage:
   mode: file
   dataDir: /var/lib/funcd/data
+kvstore:
+  engine: badger
+secrets:
+  encryptionKeyFile: /etc/funcd/tokens/secrets-key
 auth:
   credentials:
     - tokenFile: /etc/funcd/tokens/admin

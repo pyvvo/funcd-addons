@@ -37,10 +37,10 @@ go install github.com/pyvvo/funcd-addons/infrastack/plugin/funcdctl-infra@v<vers
 
 ## funcdctl infra outputs
 
-`funcdctl infra outputs <stack> [-n <namespace>] [-o json]` prints each key of the stack's outputs Secret, with its
-value when the Job's contract names it among the plain outputs, else `(sensitive)`, as
-[ADR-0356 Decision 8](https://github.com/pyvvo/funcd/blob/main/docs/adr/0356-a-stacks-outputs-reach-its-readers-through-the-secret-its-job-owns.md)
-has it:
+`funcdctl infra outputs <stack> [-n <namespace>] [-o json]` prints each output that the contract of the stack's Job
+names: a plain one with its value in the stack's last applied run, a sensitive one as `(sensitive)`, whose value only
+the workloads that bind the outputs [Store](https://github.com/pyvvo/funcd/blob/main/docs/adr/0379-a-secret-of-type-store-holds-what-workloads-write.md)
+read:
 
 ```text
 NAME           VALUE
@@ -49,6 +49,11 @@ FRP_TOKEN      (sensitive)
 ```
 
 With `-o json` it prints `{"outputs": {"pullzone_host": "frp-lane.b-cdn.net"}, "sensitive": ["FRP_TOKEN"]}`.
+
+funcd deletes a run that ended more than `job.retention` ago, 30 days by default. A plain output then shows
+`(no run kept)`, `null` with `-o json`, until the stack's next apply. A module that an older plugin pushed names no
+sensitive output in its contract: push it again to list them. `funcdctl dev` on a folder reads no pushed module's
+contract, so there the command lists the plain outputs only.
 
 ## funcdctl infra approve
 

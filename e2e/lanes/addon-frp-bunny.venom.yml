@@ -114,24 +114,25 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring REASON=AwaitingApproval
 
-  # The ADR's add-on object is the Tunnel, which binds the outputs Secret frp-outputs, and FRP_TOKEN is the fake
-  # module's own sensitive output. The engine is frpc's process in the VM, and its environment is that process's.
-  - name: "scenario stack-outputs-reach-engine: once the stack applies, the Tunnel, which binds its outputs Secret, has a new engine with FRP_TOKEN in its environment"
+  # The ADR's add-on object is the Tunnel, which binds the Store frp-outputs, and FRP_TOKEN is the fake module's own
+  # sensitive output. The Store starts empty, so the Tunnel waits for the key (ADR-0357 Decision 2). The engine is frpc's
+  # process in the VM, and its environment is that process's.
+  - name: "scenario stack-outputs-reach-engine: the Tunnel waits for FRP_TOKEN, and once the stack applies its engine starts with it in its environment"
     steps:
       - type: exec
         script: |
           limactl shell --workdir / {{.vm}} sudo bash -c '
-            p=$(pgrep -x frpc | head -1)
-            [ -n "$p" ] || { echo NO_ENGINE; exit 1; }
-            echo "$p" > /opt/lane/frpc.pid
-            echo "ENGINE=$p TOKEN_LEN=$(tr "\0" "\n" < /proc/$p/environ | sed -n "s/^FRP_TOKEN=//p" | tr -d "\n" | wc -c)"'
+            pgrep -x frpc >/dev/null || echo NO_ENGINE
+            FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.devtoken}} funcdctl get app frp -n default -o json |
+              python3 -c "import sys,json;print([c for c in json.load(sys.stdin)[\"status\"][\"children\"] if c[\"kind\"]==\"Tunnel\"])"'
         retry: 30
         delay: 2
-        info: "the Tunnel's engine before the apply → {{.result.systemout}}"
+        info: "the Tunnel before the apply → {{.result.systemout}}"
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring ENGINE=
-          - result.systemout ShouldContainSubstring TOKEN_LEN=0
+          - result.systemout ShouldContainSubstring NO_ENGINE
+          - result.systemout ShouldContainSubstring Lagging
+          - 'result.systemout ShouldContainSubstring "SecretKeyMissing: Secret/frp-outputs FRP_TOKEN"'
       - type: exec
         script: &approve |
           limactl shell --workdir / {{.vm}} bash -lc '
@@ -158,7 +159,8 @@ testcases:
       - type: exec
         script: |
           limactl shell --workdir / {{.vm}} sudo env FUNCD_SERVER=http://127.0.0.1:8080 FUNCD_TOKEN={{.admintoken}} bash -c '
-            funcdctl get secret frp-outputs -n default -o json | python3 -c "import sys,json,base64;v=base64.b64decode(json.load(sys.stdin)[\"spec\"][\"data\"][\"FRP_TOKEN\"]).decode();open(\"/opt/lane/frp.token\",\"w\").write(v);print(\"TOKEN_LEN=%d\" % len(v))"
+            python3 -c "import sys,json;v=json.load(open(sys.argv[1]))[\"outputs\"][\"FRP_TOKEN\"][\"value\"];open(\"/opt/lane/frp.token\",\"w\").write(v);print(\"TOKEN_LEN=%d\" % len(v))" \
+              /var/lib/funcd/data/blob/s3/default/frp-state/stack/terraform.tfstate
             chmod 0600 /opt/lane/frp.token'
         info: "token → {{.result.systemout}} {{.result.systemerr}}"
         assertions:
@@ -167,24 +169,20 @@ testcases:
       - type: exec
         script: |
           limactl shell --workdir / {{.vm}} sudo bash -c '
-            old=$(cat /opt/lane/frpc.pid)
             tok=$(cat /opt/lane/frp.token)
             for p in $(pgrep -x frpc); do
-              [ "$p" != "$old" ] || continue
               if tr "\0" "\n" < /proc/$p/environ | grep -qxF "FRP_TOKEN=$tok"; then
-                kill -0 "$old" 2>/dev/null && gone=no || gone=yes
-                echo "REPLACED old=$old new=$p OLD_GONE=$gone TOKEN_IN_ENV=yes"
+                echo "STARTED engine=$p TOKEN_IN_ENV=yes"
                 exit 0
               fi
             done
-            echo "NOT_YET old=$old engines=$(pgrep -x frpc | paste -sd, -)"
+            echo "NOT_YET engines=$(pgrep -x frpc | paste -sd, -)"
             exit 1'
         retry: 30
         delay: 2
         info: "the Tunnel's engine after the apply → {{.result.systemout}}"
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring OLD_GONE=yes
           - result.systemout ShouldContainSubstring TOKEN_IN_ENV=yes
 
   - name: frps runs on the bridge with the stack's token, and a call to it with the public host reaches hello
@@ -267,8 +265,8 @@ testcases:
           limactl shell --workdir / {{.vm}} sudo bash -c '
             export FUNCD_SERVER=http://127.0.0.1:8080
             systemctl stop lane-frps lane-registry lane-registry-kind lane-registry-tunnel 2>/dev/null || true
-            rm -f /opt/lane/frp.token /opt/lane/frps.toml /opt/lane/frpc.pid
-            for s in frp-outputs bunny-api; do FUNCD_TOKEN={{.devtoken}} funcdctl delete secret $s -n default || true; done
+            rm -f /opt/lane/frp.token /opt/lane/frps.toml
+            FUNCD_TOKEN={{.devtoken}} funcdctl delete secret bunny-api -n default || true
             FUNCD_TOKEN={{.devtoken}} funcdctl delete egresspolicy frp-tunnel -n default || true
             FUNCD_TOKEN={{.admintoken}} funcdctl delete addon tunnel || true
             FUNCD_TOKEN={{.admintoken}} funcdctl delete addon infrastack || true
